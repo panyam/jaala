@@ -22,6 +22,7 @@ type evalOptions struct {
 	witness   bool
 	canonical bool
 	explain   *Report
+	whyNot    *Absence
 	cold      bool // a cold run Explain started (see coldCost), which starts none of its own
 	after     map[Var]ns.Value
 	total     *int

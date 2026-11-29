@@ -324,6 +324,9 @@ func evaluate(ctx context.Context, q Query, b *Base, opts []Option, rewrite func
 	if o.at != nil && o.across != nil {
 		return nil, fmt.Errorf("query: At and Across can't both be given")
 	}
+	if o.whyNot != nil && !o.cold {
+		return evaluateWhyNot(ctx, q, b, opts, o, rewrite, fixpoint)
+	}
 	if o.across != nil && b.across == nil {
 		ab, err := b.acrossBase(o.across)
 		if err != nil {

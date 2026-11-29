@@ -194,3 +194,25 @@ func Example_parseError() {
 	// Output:
 	// line 2, column 8: query: projection column "nope" must be a ?variable or an aggregate
 }
+
+// WhyNot says why a query answered nothing: the first literal no binding got
+// past, the bindings before it, and the same for each rule of the query's own
+// that could have derived the call.
+func Example_whyNot() {
+	b, ctx := base(), context.Background()
+	var a datalog.Absence
+	q := datalog.MustParse(`
+mit(?p) :- pkg(?p, "MIT");
+imports("app", ?d), mit(?d) => ?d`)
+	_, err := datalog.SemiNaive{}.Eval(ctx, q, b, datalog.WhyNot(&a))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(a.String())
+	// Output:
+	// mit(?d) matched nothing (called as mit("api"))
+	//   after ?d = "api"
+	//   in mit(?p) :- pkg(?p, "MIT"), asked mit("api"):
+	//     pkg(?p, "MIT") matched nothing (called as pkg("api", "MIT"))
+}

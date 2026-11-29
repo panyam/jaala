@@ -679,6 +679,14 @@ The same for a paths call, whose mode must be bound too.
 
 A shortest path can hold in no one version though each of its steps holds in some, so a closure isn't answered under `Across`, and for the same reason neither is `graph.paths`. Ask `At` each version you need.
 
+`query: WhyNot doesn't explain an Across Eval`
+
+`WhyNot` reruns prefixes of the goal at one version, so an `Eval` under `Across` leaves this in `Absence.Error` and explains nothing. Ask it with `At` for the version you expected the row in. The `Eval` itself doesn't fail.
+
+`query: WhyNot couldn't order …`
+
+`WhyNot` found no literal of the body it could run next with what the literals before it bound. A body that passed its checks always has one, so this means a check and `WhyNot` disagree, and it's a bug worth filing. It goes in `Absence.Error`, and the `Eval` itself doesn't fail.
+
 ## Grouping and ordering
 
 These concern `having`, `order by`, `after`, `limit` and `offset`. A few can only come from a query built in Go, since the parser refuses the text first.
