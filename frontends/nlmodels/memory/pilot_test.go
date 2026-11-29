@@ -42,7 +42,7 @@ func TestPilot(t *testing.T) {
 	in, _ := strconv.ParseFloat(os.Getenv("JAALA_PILOT_PRICE_IN"), 64)
 	out, _ := strconv.ParseFloat(os.Getenv("JAALA_PILOT_PRICE_OUT"), 64)
 	if in > 0 || out > 0 {
-		prices = eval.Prices{model: {InputPerM: in, OutputPerM: out}}
+		prices = eval.Prices{model: {Input: in, Output: out}}
 	}
 	judgeModel := envOr("JAALA_PILOT_JUDGE", "gpt-4o-2024-08-06")
 	jp, err := agent.NewResponsesProvider(agent.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: judgeModel,
