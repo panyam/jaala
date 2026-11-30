@@ -21,10 +21,10 @@ import (
 // The literals are taken in the order they are written, except that one which can't run yet (a
 // `not`, a comparison or a call whose inputs aren't bound) waits for the literals that bind what it
 // needs. Every evaluator gives the same answer, since each step reruns a prefix of the body as a
-// query of its own and asks only whether it has rows. That costs an Eval per literal, run on a copy
+// query of its own and asks only whether it has rows. That runs an Eval per literal, on a copy
 // of the Base that counts no work and keeps no derived relation, each under the Eval's Budget, or
-// probeBudget when it has none. An Eval that answers rows, fails, or reads Across versions pays
-// nothing more.
+// probeBudget when it has none. An Eval that answers rows, fails, or reads Across versions runs
+// no probes.
 //
 // a is reset when the Eval starts. Explain's Report.Empty reads the Eval's own counts, in the order
 // it ran, and doesn't ask a rule for the call's values. WhyNot runs more Evals and follows the call
@@ -102,7 +102,7 @@ const (
 
 // WhyNotLimits sets how many rules deep a WhyNot follows a call, and how many bindings and walk
 // nodes each level keeps (#593). A limit of zero or less keeps its default, 3 rules and 5
-// bindings. A deeper limit costs more probes, each an Eval of its own, and more bindings make the
+// bindings. A deeper limit runs more probes, each an Eval of its own, and more bindings make the
 // answer longer without changing which literal it names.
 func WhyNotLimits(depth, bindings int) Option {
 	return func(o *evalOptions) { o.whyDepth, o.whyBindings = depth, bindings }

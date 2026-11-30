@@ -92,7 +92,7 @@ type Options struct {
 	Scorer Scorer
 	// WhyNot, when set, has an empty answer also follow the missing row into the rules behind it
 	// (datalog.WhyNot, #593), in EmptyAnswer.Absence, and send that back to the model after
-	// Prompts.WhyNot. Each empty draft then costs an Eval per literal it asks, under Eval's Budget.
+	// Prompts.WhyNot. Each empty draft then runs one more Eval per literal it asks, under Eval's Budget.
 	// Off by default, since Report.Empty already names the literal from the run's own counts.
 	WhyNot bool
 
