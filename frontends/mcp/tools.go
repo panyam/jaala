@@ -400,13 +400,17 @@ func (t *tools) describe(path string) (string, error) {
 	return b.String(), nil
 }
 
-const explainDesc = `Run a Datalog program and say how it went instead of its rows: the work each rule and literal did, and, when it answers nothing, the literal that matched nothing, what it was called with, and whether it matches anything alone (a wrong value, rather than a wrong join).`
+const explainDesc = `Run a Datalog program and say how it went instead of its rows: the work each rule and literal did, and, when it answers nothing, the literal that matched nothing, what it was called with, and whether it matches anything alone (a wrong value, rather than a wrong join). With why_not, an empty answer also follows the missing row into each rule that could derive it, a module's included, with the values each call had.`
 
 type explainInput struct {
 	Program string `json:"program" jsonschema:"required" jsonschema_description:"A Datalog program: rules, if any, then a goal with =>."`
 	MaxWork int64  `json:"max_work,omitempty" jsonschema_description:"Stop past this much work; the server caps it too."`
 	Bind    bind   `json:"bind,omitempty" jsonschema_description:"Values for the program's variables, as query takes them."`
+	WhyNot  bool   `json:"why_not,omitempty" jsonschema_description:"When it answers nothing, also say why rule by rule: the first literal no binding got past in each rule that could derive the row. It runs the program again once per literal it asks."`
 }
+
+// whyNotHead heads datalog.WhyNot's answer in explain's text.
+const whyNotHead = "why no row, rule by rule:"
 
 func (c *call) explain(ctx core.ToolContext, in explainInput) (core.ToolResult, error) {
 	q, err := datalog.Parse(in.Program)
@@ -418,7 +422,11 @@ func (c *call) explain(ctx core.ToolContext, in explainInput) (core.ToolResult, 
 		return core.ErrorResult(err.Error() + c.budgetHint(err)), nil
 	}
 	var r datalog.Report
+	var a datalog.Absence
 	extra := []datalog.Option{datalog.Explain(&r)}
+	if in.WhyNot {
+		extra = append(extra, datalog.WhyNot(&a))
+	}
 	bound, err := in.Bind.values()
 	if err != nil {
 		return core.ErrorResult(err.Error()), nil
@@ -435,6 +443,9 @@ func (c *call) explain(ctx core.ToolContext, in explainInput) (core.ToolResult, 
 		if hint := c.p.Hint(ctx, r.Empty); hint != "" {
 			text = strings.TrimRight(text, "\n") + "\n" + strings.TrimRight(hint, "\n") + "\n"
 		}
+	}
+	if a.Goal != nil {
+		text = strings.TrimRight(text, "\n") + "\n" + whyNotHead + "\n" + a.String() + "\n"
 	}
 	return core.TextResult(text), nil
 }

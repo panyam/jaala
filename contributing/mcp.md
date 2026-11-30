@@ -19,7 +19,7 @@
   way (#485), an unknown tool or argument name failing `New`. `Options.Abstain` (#482) answers an abstained `ask` as an ordinary result, not a tool error. `Options.Server` (#474) are a host's own mcpkit options, applied after those, so the host's
   wins, a `WithInstructions` included (agni's `WithListTTLMs`; unset, mcpkit sends `ttlMs: 0`, not nothing). A host adds its own tools on the returned server and writes answers with `Pack.Format`, and
   `Pack.Data` (#469) as structured content, which must be a JSON object and replaces the `json` shape.
-  `query` and `explain` take `bind` (`bind.values`, then `option` into `datalog.Bind`; a list ranges a
+  `explain` takes `why_not` (#593), which adds `datalog.WhyNot`'s text after `whyNotHead`. `query` and `explain` take `bind` (`bind.values`, then `option` into `datalog.Bind`; a list ranges a
   variable), and `Answer.Bind` reports it, or cypher's `params`, by the name the call gave (#472). Its
   own arguments go on jaala's tools through `mcp.NewWith` and an `Extension[A]` (#357): `A`'s
   fields are merged flat into each tool's schema (`args.go`, which reads the arguments twice, since
