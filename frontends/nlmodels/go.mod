@@ -4,9 +4,9 @@ go 1.27.4
 
 require (
 	github.com/panyam/chakra v0.5.0
-	github.com/panyam/jaala v0.1.110
-	github.com/panyam/jaala/frontends/cypher v0.1.110
-	github.com/panyam/jaala/frontends/nl v0.1.110
+	github.com/panyam/jaala v0.1.111
+	github.com/panyam/jaala/frontends/cypher v0.1.111
+	github.com/panyam/jaala/frontends/nl v0.1.111
 )
 
 require (
