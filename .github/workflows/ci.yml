@@ -87,6 +87,10 @@ jobs:
           if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
       - name: vet
         run: go vet ./...
+      # memory/pilot_test.go is behind the eval_llm tag, so ./... skips it (#592). Vet compiles it and
+      # calls no model.
+      - name: vet eval_llm
+        run: go vet -tags eval_llm ./...
       - name: test
         run: go test -race -count=1 ./...
       - name: wasm build

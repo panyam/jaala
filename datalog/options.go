@@ -17,18 +17,20 @@ type evalOptions struct {
 	bind map[Var][]ns.Value
 	// grouped says a column the goal selects is a constant its own equality bound (#457), a group key
 	// as any column is: an aggregate over nothing then answers no row, where a host's Bind answers one.
-	grouped   bool
-	budget    int64
-	witness   bool
-	canonical bool
-	explain   *Report
-	whyNot    *Absence
-	cold      bool // a cold run Explain started (see coldCost), which starts none of its own
-	after     map[Var]ns.Value
-	total     *int
-	kept      *error // set by Materialize: where a DerivedStore's failed write is reported
-	at        *ns.Version
-	across    ns.VersionSet
+	grouped               bool
+	budget                int64
+	witness               bool
+	canonical             bool
+	explain               *Report
+	whyNot                *Absence
+	whyDepth, whyBindings int
+	private               bool // a WhyNot probe, which may call a module's private members (see link)
+	cold                  bool // a cold run Explain started (see coldCost), which starts none of its own
+	after                 map[Var]ns.Value
+	total                 *int
+	kept                  *error // set by Materialize: where a DerivedStore's failed write is reported
+	at                    *ns.Version
+	across                ns.VersionSet
 }
 
 // Bind gives goal variables values from the host, so a parameterized query needs no program text built

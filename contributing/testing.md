@@ -18,7 +18,7 @@ bigger run) in a worktree of its own, in the foreground with its log teed to `~/
 and records the result as a git note on that commit (`refs/notes/selfcheck`, pushed unless `NOPUSH`).
 `make selfcheck-status` reads the notes: the last pass on `main`, a failure since with the `git bisect
 start` that brackets it, and whether a run is due, which is once five PRs have merged since the last
-pass (`EVERY`). CI checks every PR; selfcheck runs on that cadence rather than per PR. Every Makefile recipe is a one-line call into `scripts/`
+pass (`EVERY`). CI checks every PR; selfcheck runs on that cadence rather than per PR. A build tag that hides files from `./...` (such as `eval_llm` on nlmodels' `TestPilot`) gets a `go vet -tags <tag> ./...` step in its module's CI job, or a rename upstream breaks it unseen (#592). Every Makefile recipe is a one-line call into `scripts/`
 (after mcpkit's): put a new target's shell there, never in the recipe. CI (`.github/workflows/ci.yml`) runs the set below, and a
 separate `souffle` job installs Soufflé 2.5's release `.deb` and compares 1000 seeds; all must pass.
 Its `scan` job runs `make lint seccheck secrets` (staticcheck, gosec, gitleaks over the history, #459,

@@ -211,3 +211,82 @@ func TestWhyNotAsksTheEvalsVersion(t *testing.T) {
 		t.Errorf("across: %+v", a)
 	}
 }
+
+// A module's rules are followed as the query's own are, its private members named as its text names
+// them. The control shows a goal still can't call a private member: only WhyNot's probes may.
+func TestWhyNotFollowsAModulesRules(t *testing.T) {
+	mods := []string{"deps", `reaches(?a, ?b) :- _hop(?a, ?b); reaches(?a, ?c) :- _hop(?a, ?b), reaches(?b, ?c); _hop(?a, ?b) :- edge(?a, ?b), weight(?b, ?w), ?w < 4;`}
+	want := `
+deps.reaches("c", "d") matched nothing
+  in deps.reaches(?a, ?b) :- deps._hop(?a, ?b), asked deps.reaches("c", "d"):
+    deps._hop(?a, ?b) matched nothing (called as deps._hop("c", "d"))
+      in deps._hop(?a, ?b) :- edge(?a, ?b), weight(?b, ?w), ?w < 4, asked deps._hop("c", "d"):
+        ?w < 4 held for none (called as 4 < 4)
+          after ?w = 4
+  in deps.reaches(?a, ?c) :- deps._hop(?a, ?b), deps.reaches(?b, ?c), asked deps.reaches("c", "d"):
+    deps._hop(?a, ?b) matched nothing (called as deps._hop("c", ?b))
+      in deps._hop(?a, ?b) :- edge(?a, ?b), weight(?b, ?w), ?w < 4, asked deps._hop("c", ?b):
+        ?w < 4 held for none (called as 4 < 4)
+          after ?b = "d", ?w = 4`
+	for _, ev := range whyEvaluators {
+		a := asked(t, ev, `deps.reaches("c", "d")`, baseFor(withModules(t, mods...)))
+		if got := a.String(); got != strings.TrimPrefix(want, "\n") {
+			t.Errorf("%T:\n%s\nwant\n%s", ev, got, strings.TrimPrefix(want, "\n"))
+		}
+	}
+	v := withModules(t, mods...)
+	linked, err := Link(mustParse(t, `deps.reaches("c", "d")`), v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private := ""
+	for _, r := range linked.Rules {
+		if strings.Contains(r.Head.Relation, privateSep) {
+			private = r.Head.Relation
+		}
+	}
+	q := Query{Goal: Body{Literals: []Literal{Pos(Rel(private, Str("c"), V("b")))}}}
+	if _, err := (SemiNaive{}).Eval(bg, q, baseFor(v)); private == "" || err == nil || !strings.Contains(err.Error(), "unknown") {
+		t.Errorf("control: a goal called the private member %q: %v", private, err)
+	}
+	if _, err := (SemiNaive{}).Eval(bg, q, baseFor(v), func(o *evalOptions) { o.private = true }); err != nil {
+		t.Errorf("control: a probe can't call the private member %q: %v", private, err)
+	}
+}
+
+func TestWhyNotLimitsSetsItsDepthAndBindings(t *testing.T) {
+	q := `reach(?x, ?y) :- edge(?x, ?y); reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y); reach("a", "x")`
+	shallow := asked(t, SemiNaive{}, q, baseFor(std(graph())), WhyNotLimits(1, 0))
+	if sl := shallow.Goal.Stopped.Rules[1].Stopped; !sl.Deeper || len(sl.Rules) != 0 {
+		t.Errorf("depth 1: %s", shallow)
+	}
+	deep := asked(t, SemiNaive{}, q, baseFor(std(graph())))
+	if sl := deep.Goal.Stopped.Rules[1].Stopped; sl.Deeper || len(sl.Rules) != 2 {
+		t.Errorf("control, depth 3: %s", deep)
+	}
+	few := asked(t, SemiNaive{}, `edge(?a, ?b), ?b = "q" => ?a`, baseFor(std(graph())), WhyNotLimits(0, 2))
+	if sl := few.Goal.Stopped; len(sl.Reached) != 2 || !sl.More {
+		t.Errorf("bindings 2: %s", few)
+	}
+	all := asked(t, SemiNaive{}, `edge(?a, ?b), ?b = "q" => ?a`, baseFor(std(graph())))
+	if sl := all.Goal.Stopped; len(sl.Reached) != 3 || sl.More {
+		t.Errorf("control, bindings 5: %s", all)
+	}
+}
+
+func TestWhyTextKeepsAQuotedTilde(t *testing.T) {
+	if got, want := whyText(`deps._hop~12(?a, "b~3\"~4"), x~`), `deps._hop(?a, "b~3\"~4"), x~`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+// Report.Empty names a module's private member as the module writes it, not by its linked name.
+// control: the trail does reach the private member's rule.
+func TestExplainNamesAPrivateMemberAsWritten(t *testing.T) {
+	v := withModules(t, "deps", `reaches(?a, ?b) :- _hop(?a, ?b); _hop(?a, ?b) :- edge(?a, ?b), weight(?b, ?w), ?w < 0;`)
+	r := explained(t, SemiNaive{WrittenOrder: true}, `deps.reaches("c", "d")`, baseFor(v), Witnesses())
+	text := r.Empty.String()
+	if strings.Contains(text, privateSep) || !strings.Contains(text, "deps._hop") {
+		t.Errorf("%s", text)
+	}
+}

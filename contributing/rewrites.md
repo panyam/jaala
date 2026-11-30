@@ -47,8 +47,9 @@ How `datalog` checks, rewrites and evaluates a program: Explain, citations, aggr
   rows, each through `evaluate` on a copy of the Base, as `alone` does. A prefix that fails its
   checks means the literal can't run yet, so it waits; only a budget or context error stops the
   answer. Because it asks only whether each prefix has rows, every evaluator gives the same answer,
-  and its tests compare all three. It follows the query's own rules, never a module's, and its
-  hook is a deferred function in `evaluate` that skips `cold` runs.
+  and its tests compare all three. It follows a module's rules too, from `Link`'s output, and its
+  probes set `evalOptions.private` so `link` lets a goal call a private member's linked name
+  (#593); nothing else sets it. Its hook in `evaluate` skips `cold` runs.
 - **`CanonicalCites()` keeps each tuple's shortest derivation** (`canonical.go`, #22): fewest rule
   steps (a witness node's `height`), then the rule's written text, then the body nodes in written
   order by relation, values and a leaf's citations. It records witnesses to compare (so `tagWritten`
