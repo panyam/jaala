@@ -148,6 +148,9 @@ type Prompts struct {
 	ExtractHeldMore string
 	// ExtractTruncated is what a model is told when its reply reached its token cap.
 	ExtractTruncated string
+	// WhyNot heads datalog.WhyNot's answer, rule by rule, on an empty answer when Options.WhyNot is
+	// set (#593).
+	WhyNot string
 }
 
 // DefaultPrompts is jaala's text for every field of Prompts.
@@ -209,6 +212,7 @@ func DefaultPrompts() Prompts {
 		ExtractHeld:      "Facts already held, by the values that identify each one. To update one, write those values exactly as they appear here:",
 		ExtractHeldMore:  "(and %s more)",
 		ExtractTruncated: "Your reply reached its length limit and was cut off. Write the lines again, fewer and shorter.",
+		WhyNot:           "Asked rule by rule, with the values each call had, the row is missing here:",
 	}
 }
 
@@ -231,7 +235,7 @@ func (p *Pack) prompts() Prompts {
 		{&h.Pick, &d.Pick}, {&h.PickRetry, &d.PickRetry}, {&h.CompactFound, &d.CompactFound},
 		{&h.CompactRefused, &d.CompactRefused}, {&h.LedgerFound, &d.LedgerFound}, {&h.LedgerTried, &d.LedgerTried}, {&h.LedgerHeader, &d.LedgerHeader},
 		{&h.Extract, &d.Extract}, {&h.ExtractFix, &d.ExtractFix}, {&h.ExtractHeld, &d.ExtractHeld},
-		{&h.ExtractHeldMore, &d.ExtractHeldMore}, {&h.ExtractTruncated, &d.ExtractTruncated},
+		{&h.ExtractHeldMore, &d.ExtractHeldMore}, {&h.ExtractTruncated, &d.ExtractTruncated}, {&h.WhyNot, &d.WhyNot},
 	} {
 		if *f.host != "" {
 			*f.def = *f.host

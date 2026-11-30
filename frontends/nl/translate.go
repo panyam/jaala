@@ -90,6 +90,11 @@ type Options struct {
 	// Scorer, under Tiers, decides after each tier whether to take its result or ask the next (#572).
 	// nil is DefaultScore, which escalates only a tier that didn't answer.
 	Scorer Scorer
+	// WhyNot, when set, has an empty answer also follow the missing row into the rules behind it
+	// (datalog.WhyNot, #593), in EmptyAnswer.Absence, and send that back to the model after
+	// Prompts.WhyNot. Each empty draft then costs an Eval per literal it asks, under Eval's Budget.
+	// Off by default, since Report.Empty already names the literal from the run's own counts.
+	WhyNot bool
 
 	grounder Grounder // the Grounder a find action asks
 }
@@ -275,6 +280,10 @@ type EmptyAnswer struct {
 	// Without is what the rest of the goal gives the culprit's variables when the culprit is left
 	// out (withoutCulprit), "" when it couldn't be run or gave nothing.
 	Without string
+	// Absence is datalog.WhyNot's answer when Options.WhyNot is set, nil otherwise.
+	Absence *datalog.Absence
+	// whyHead is Prompts.WhyNot, which Error writes before Absence.
+	whyHead string
 }
 
 func (e *EmptyAnswer) Error() string {
@@ -287,6 +296,9 @@ func (e *EmptyAnswer) Error() string {
 	}
 	if e.Without != "" {
 		s += "\n" + e.Without
+	}
+	if e.Absence != nil && e.Absence.Goal != nil {
+		s += "\n" + e.whyHead + "\n" + e.Absence.String()
 	}
 	return s
 }
@@ -510,13 +522,18 @@ func check(ctx context.Context, try Try, v *ns.Vocabulary, o Options, limit int)
 	}
 	try.Report = &datalog.Report{}
 	opts := append(o.Eval[:len(o.Eval):len(o.Eval)], datalog.Explain(try.Report))
+	var absence *datalog.Absence
+	if o.WhyNot {
+		absence = &datalog.Absence{}
+		opts = append(opts, datalog.WhyNot(absence))
+	}
 	rows, err := datalog.SemiNaive{}.Eval(ctx, q, o.Base, opts...)
 	if err != nil {
 		return refuse(budgetWhere(err, try.Report, q, v, o.Pack.prompts()), kindOf(err, KindEval))
 	}
 	if len(rows) == 0 {
 		why := try.Report.Empty
-		return refuse(&EmptyAnswer{Why: why, Hint: hintFor(ctx, o.Pack, why), Without: withoutCulprit(ctx, q, why, o)}, KindEmpty)
+		return refuse(&EmptyAnswer{Why: why, Hint: hintFor(ctx, o.Pack, why), Without: withoutCulprit(ctx, q, why, o), Absence: absence, whyHead: o.Pack.prompts().WhyNot}, KindEmpty)
 	}
 	prog.Rows = rows
 	return judged(ctx, try, prog, o)
