@@ -404,7 +404,7 @@ func evaluateOn(b *Base, gen int64, q Query, o evalOptions, rewrite func(*Base, 
 	if len(o.bind) > 0 {
 		sel = q.Select
 	}
-	q, err = Link(q, b.reg)
+	q, err = link(q, b.reg, o.private)
 	if err != nil {
 		return nil, err
 	}

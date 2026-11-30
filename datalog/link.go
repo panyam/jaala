@@ -25,6 +25,12 @@ import (
 // module, or names a derived relation a module registered. It returns Check's error when the vocabulary's
 // modules do not check.
 func Link(q Query, reg *ns.Vocabulary) (Query, error) {
+	return link(q, reg, false)
+}
+
+// link is Link. private lets the query's bodies call a module's private members by their linked
+// names, which only WhyNot's probes do: they run a module rule's body as a goal (#593).
+func link(q Query, reg *ns.Vocabulary, private bool) (Query, error) {
 	for _, r := range q.Rules {
 		head := r.Head.Relation
 		switch {
@@ -40,7 +46,7 @@ func Link(q Query, reg *ns.Vocabulary) (Query, error) {
 	var pending []string
 	visit := func(b Body) error {
 		for _, a := range ruleAtoms(b) {
-			if strings.Contains(a.Relation, privateSep) {
+			if !private && strings.Contains(a.Relation, privateSep) {
 				return fmt.Errorf("query: %s", reg.Unknown(displayName(a.Relation)))
 			}
 			pending = append(pending, relationsRead(a.Relation)...)

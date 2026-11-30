@@ -15,7 +15,7 @@ import (
 // it isn't there. a names the first literal of the goal that no binding got past, the bindings the
 // literals before it reached, and the call it made with them. When that literal reads a relation the
 // query's own rules derive, a holds the same answer for each of those rules, asked with the call's
-// values, down to whyDepth levels. A `not` that refused the binding carries the witness of the tuple
+// values, three rules deep unless WhyNotLimits says otherwise. A `not` that refused the binding carries the witness of the tuple
 // that refused it, and a graph.closure or graph.paths call carries how far its walk got.
 //
 // The literals are taken in the order they are written, except that one which can't run yet (a
@@ -67,12 +67,13 @@ type AbsentLiteral struct {
 	Position int    `json:"position"`
 	// Called is the literal with the first binding the literals before it reached written as values.
 	Called string `json:"called,omitempty"`
-	// Reached are the bindings the literals before it reached, at most whyBindings of them in the
+	// Reached are the bindings the literals before it reached, at most five of them (see WhyNotLimits) in the
 	// answer's order. More is set when there were more. Both are empty for the body's first literal.
 	Reached []map[Var]ns.Value `json:"reached,omitempty"`
 	More    bool               `json:"more,omitempty"`
-	// Rules is each of the query's rules for the relation the literal reads, asked for Called. A
-	// relation a module's rules derive isn't followed. Deeper is set when whyDepth stopped it.
+	// Rules is each rule for the relation the literal reads, the query's own or a module's, asked for
+	// Called. A module's private members show by the names its text gives them, such as
+	// deps._step. Deeper is set when the depth limit stopped it.
 	Rules  []*AbsentBody `json:"rules,omitempty"`
 	Deeper bool          `json:"deeper,omitempty"`
 	// Blocked is, for a `not`, the witness of the tuple that refused Called (see Witness).
@@ -87,17 +88,25 @@ type AbsentWalk struct {
 	From ns.Value `json:"from"`
 	// Backward is set when the walk ran from the call's "to" end.
 	Backward bool `json:"backward,omitempty"`
-	// Reached is the number of nodes the walk reached, and Nodes the first whyBindings of them.
+	// Reached is the number of nodes the walk reached, and Nodes the first of them, as many as Reached keeps.
 	Reached int        `json:"reached"`
 	Nodes   []ns.Value `json:"nodes,omitempty"`
 }
 
-// whyDepth bounds how many rules deep WhyNot follows a call, and whyBindings how many bindings and
-// walk nodes each level keeps.
+// whyDepth and whyBindings are WhyNotLimits' defaults: how many rules deep WhyNot follows a call,
+// and how many bindings and walk nodes each level keeps.
 const (
 	whyDepth    = 3
 	whyBindings = 5
 )
+
+// WhyNotLimits sets how many rules deep a WhyNot follows a call, and how many bindings and walk
+// nodes each level keeps (#593). A limit of zero or less keeps its default, 3 rules and 5
+// bindings. A deeper limit costs more probes, each an Eval of its own, and more bindings make the
+// answer longer without changing which literal it names.
+func WhyNotLimits(depth, bindings int) Option {
+	return func(o *evalOptions) { o.whyDepth, o.whyBindings = depth, bindings }
+}
 
 // errWhyStopped ends a WhyNot whose probe failed. The failure is on the Absence, and this error never
 // leaves evaluateWhyNot.
@@ -108,6 +117,9 @@ type whyNot struct {
 	ctx      context.Context
 	rules    []Rule
 	b        *Base
+	lookup   []Rule // the query's rules and the modules' it reaches, to follow a call into
+	depth    int
+	bindings int
 	bind     map[Var][]ns.Value
 	budget   int64
 	rewrite  func(*Base, Query) Query
@@ -146,7 +158,18 @@ func evaluateWhyNot(ctx context.Context, q Query, b *Base, opts []Option, o eval
 		}
 		b, ctx = vb, ns.WithVersion(ctx, *o.at)
 	}
-	w := &whyNot{ctx: ctx, rules: q.Rules, b: b, budget: budget, rewrite: rewrite, fixpoint: fixpoint, a: a, seen: map[string]bool{}}
+	linked, err := Link(q, b.reg)
+	if err != nil {
+		a.Error = err.Error()
+		return tab, nil
+	}
+	w := &whyNot{ctx: ctx, rules: q.Rules, lookup: linked.Rules, b: b, depth: whyDepth, bindings: whyBindings, budget: budget, rewrite: rewrite, fixpoint: fixpoint, a: a, seen: map[string]bool{}}
+	if o.whyDepth > 0 {
+		w.depth = o.whyDepth
+	}
+	if o.whyBindings > 0 {
+		w.bindings = o.whyBindings
+	}
 	consts := map[Var]ns.Value{}
 	for v, vals := range bind {
 		if len(vals) == 1 {
@@ -184,7 +207,7 @@ func (w *whyNot) body(ab *AbsentBody, written, run []Literal, depth int) error {
 				continue // it can't run until a later literal binds what it needs
 			}
 			placed = try
-			ab.Order = append(ab.Order, written[i].String())
+			ab.Order = append(ab.Order, whyText(written[i].String()))
 			left = append(left[:j:j], left[j+1:]...)
 			if len(rows) == 0 {
 				return w.stop(ab, written[i], run[i], i, reached, more, depth)
@@ -194,7 +217,7 @@ func (w *whyNot) body(ab *AbsentBody, written, run []Literal, depth int) error {
 			break
 		}
 		if !progressed {
-			w.a.Error = fmt.Sprintf("query: WhyNot couldn't order %s", Body{Literals: written}.String())
+			w.a.Error = fmt.Sprintf("query: WhyNot couldn't order %s", whyText(Body{Literals: written}.String()))
 			return errWhyStopped
 		}
 	}
@@ -206,7 +229,7 @@ func (w *whyNot) body(ab *AbsentBody, written, run []Literal, depth int) error {
 func (w *whyNot) stop(ab *AbsentBody, written, lit Literal, i int, reached []map[Var]ns.Value, more bool, depth int) error {
 	first := reached[0]
 	call := substWhy(Body{Literals: []Literal{lit}}, first).Literals[0]
-	sl := &AbsentLiteral{Literal: written.String(), Position: i + 1, Called: call.String()}
+	sl := &AbsentLiteral{Literal: whyText(written.String()), Position: i + 1, Called: whyText(call.String())}
 	if len(first) > 0 {
 		sl.Reached, sl.More = reached, more
 	}
@@ -221,7 +244,7 @@ func (w *whyNot) stop(ab *AbsentBody, written, lit Literal, i int, reached []map
 		return w.walk(sl, *call.Pos)
 	}
 	var rules []Rule
-	for _, r := range w.rules {
+	for _, r := range w.lookup {
 		if r.Head.Relation == call.Pos.Relation && len(r.Head.Args) == len(call.Pos.Args) {
 			rules = append(rules, r)
 		}
@@ -230,14 +253,14 @@ func (w *whyNot) stop(ab *AbsentBody, written, lit Literal, i int, reached []map
 		return nil
 	}
 	key := sl.Called
-	if depth >= whyDepth || w.seen[key] {
+	if depth >= w.depth || w.seen[key] {
 		sl.Deeper = true
 		return nil
 	}
 	w.seen[key] = true
 	defer delete(w.seen, key)
 	for _, r := range rules {
-		rb := &AbsentBody{Rule: r.String(), Call: call.Pos.String()}
+		rb := &AbsentBody{Rule: whyText(r.String()), Call: whyText(call.Pos.String())}
 		sl.Rules = append(sl.Rules, rb)
 		run, why := unifyWhy(r, *call.Pos)
 		switch {
@@ -301,7 +324,7 @@ func (w *whyNot) walk(sl *AbsentLiteral, call Atom) error {
 	free.Args[len(free.Args)-1] = Term{Var: "whynot_out"}
 	node := Term{Var: "whynot_node"}
 	var total int
-	q := Query{Rules: w.rules, Goal: Body{Literals: []Literal{{Pos: &free}}}, Select: []Term{node}, OrderBy: []Order{{Term: node}}, Limit: whyBindings}
+	q := Query{Rules: w.rules, Goal: Body{Literals: []Literal{{Pos: &free}}}, Select: []Term{node}, OrderBy: []Order{{Term: node}}, Limit: w.bindings}
 	tab, err := w.eval(q, Total(&total))
 	if err != nil {
 		if w.stopped(err) {
@@ -316,7 +339,7 @@ func (w *whyNot) walk(sl *AbsentLiteral, call Atom) error {
 	return nil
 }
 
-// probe runs lits as a goal of their own, and returns its first whyBindings bindings in the answer's
+// probe runs lits as a goal of their own, and returns its first w.bindings bindings in the answer's
 // order and whether it had more.
 func (w *whyNot) probe(lits []Literal) ([]map[Var]ns.Value, bool, error) {
 	q := Query{Rules: w.rules, Goal: Body{Literals: lits}}
@@ -324,7 +347,7 @@ func (w *whyNot) probe(lits []Literal) ([]map[Var]ns.Value, bool, error) {
 	for _, c := range cols {
 		q.OrderBy = append(q.OrderBy, Order{Term: Term{Var: c}})
 	}
-	q.Limit = whyBindings + 1
+	q.Limit = w.bindings + 1
 	var opts []Option
 	if bind := w.bindFor(cols); bind != nil {
 		opts = append(opts, Bind(bind))
@@ -334,10 +357,10 @@ func (w *whyNot) probe(lits []Literal) ([]map[Var]ns.Value, bool, error) {
 		return nil, false, err
 	}
 	var rows []map[Var]ns.Value
-	for i := 0; i < tab.Len() && i < whyBindings; i++ {
+	for i := 0; i < tab.Len() && i < w.bindings; i++ {
 		rows = append(rows, tab.Row(i).Bind)
 	}
-	return rows, tab.Len() > whyBindings, nil
+	return rows, tab.Len() > w.bindings, nil
 }
 
 // bindFor is the host's values of several values each for the variables among cols.
@@ -359,7 +382,7 @@ func (w *whyNot) bindFor(cols []Var) map[Var][]ns.Value {
 func (w *whyNot) eval(q Query, opts ...Option) (*Table, error) {
 	probe := *w.b
 	probe.derived, probe.work = nil, nil
-	opts = append(opts, Budget(w.budget), func(o *evalOptions) { o.cold = true })
+	opts = append(opts, Budget(w.budget), func(o *evalOptions) { o.cold, o.private = true, true })
 	return evaluate(w.ctx, q, &probe, opts, w.rewrite, w.fixpoint)
 }
 
@@ -562,5 +585,33 @@ func witnessText(wt *Witness) string {
 	for i := range wt.Values {
 		args[i] = Term{Const: &wt.Values[i]}
 	}
-	return Atom{Relation: wt.Relation, Args: args}.String()
+	return whyText(Atom{Relation: wt.Relation, Args: args}.String())
+}
+
+// whyText is text with each private member's linked name written as its module names it: deps._step
+// for the linker's deps._step~3 (see displayName). Quoted constants are left as they are.
+func whyText(s string) string {
+	if !strings.Contains(s, privateSep) {
+		return s
+	}
+	var sb strings.Builder
+	quoted := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quoted && c == '\\' && i+1 < len(s):
+			sb.WriteByte(c)
+			i++
+			c = s[i]
+		case c == '"':
+			quoted = !quoted
+		case !quoted && strings.HasPrefix(s[i:], privateSep) && i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9':
+			for i+1 < len(s) && s[i+1] >= '0' && s[i+1] <= '9' {
+				i++
+			}
+			continue
+		}
+		sb.WriteByte(c)
+	}
+	return sb.String()
 }
