@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -340,9 +341,16 @@ func (w *whyNot) walk(sl *AbsentLiteral, call Atom) error {
 }
 
 // probe runs lits as a goal of their own, and returns its first w.bindings bindings in the answer's
-// order and whether it had more.
+// order and whether it had more. Each binding carries the variables an equality binds too. A goal's
+// default columns leave them out, and the call after `?n = "a"` would then be asked unbound (#595).
 func (w *whyNot) probe(lits []Literal) ([]map[Var]ns.Value, bool, error) {
 	q := Query{Rules: w.rules, Goal: Body{Literals: lits}}
+	q.Select = defaultSelect(q.Goal)
+	for _, v := range equalityVars(lits) {
+		if !slices.ContainsFunc(q.Select, func(t Term) bool { return t.Var == v }) {
+			q.Select = append(q.Select, Term{Var: v})
+		}
+	}
 	cols := q.Columns()
 	for _, c := range cols {
 		q.OrderBy = append(q.OrderBy, Order{Term: Term{Var: c}})
@@ -361,6 +369,25 @@ func (w *whyNot) probe(lits []Literal) ([]map[Var]ns.Value, bool, error) {
 		rows = append(rows, tab.Row(i).Bind)
 	}
 	return rows, tab.Len() > w.bindings, nil
+}
+
+// equalityVars are the variables lits set with an equality to a constant or an expression, either
+// way round, first-seen. `?a = ?b` sets neither, since the engine refuses it as unbound.
+func equalityVars(lits []Literal) []Var {
+	var out []Var
+	for _, l := range lits {
+		c := l.Compare
+		if c == nil || c.Op != "=" {
+			continue
+		}
+		for _, s := range [][2]Term{{c.Left, c.Right}, {c.Right, c.Left}} {
+			v, k := s[0], s[1]
+			if v.Var != "" && v.Var != "_" && v.Expr == nil && (k.Const != nil || k.Expr != nil) && !slices.Contains(out, v.Var) {
+				out = append(out, v.Var)
+			}
+		}
+	}
+	return out
 }
 
 // bindFor is the host's values of several values each for the variables among cols.

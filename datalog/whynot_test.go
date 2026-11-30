@@ -254,6 +254,51 @@ deps.reaches("c", "d") matched nothing
 	}
 }
 
+// A variable an equality binds goes into the call, as one an atom binds does (#595). The control
+// binds ?n with an atom first, the form that already worked, and gives the same answer. A host that
+// binds ?n to another value still sees the equality refuse it.
+func TestWhyNotCallsWithWhatAnEqualityBinds(t *testing.T) {
+	v := withModules(t, "house", `probe(?n) :- node(?n), edge(?n, "zz");`)
+	own := `probe(?n) :- node(?n), edge(?n, "zz"); `
+	want := `
+probe(?n) matched nothing (called as probe("a"))
+  after ?n = "a"
+  in probe(?n) :- node(?n), edge(?n, "zz"), asked probe("a"):
+    edge(?n, "zz") matched nothing (called as edge("a", "zz"))`
+	module := strings.ReplaceAll(want, "probe(", "house.probe(")
+	cases := []struct {
+		name, query, want string
+		bind              []ns.Value
+	}{
+		{"a leading equality", own + `?n = "a", probe(?n) => ?n`, want, nil},
+		{"the constant on the left, and no answer columns", own + `"a" = ?n, probe(?n)`, want, nil},
+		{"a module's relation", `?n = "a", house.probe(?n) => ?n`, module, nil},
+		{"an equality to an expression", `probe(?n) :- weight(?x, ?n), ?n > 50; weight("a", ?w), ?n = ?w + 1, probe(?n) => ?n`, `
+probe(?n) matched nothing (called as probe(2))
+  after ?n = 2, ?w = 1
+  in probe(?n) :- weight(?x, ?n), ?n > 50, asked probe(2):
+    ?n > 50 held for none (called as 2 > 50)
+      after ?x = "b"`, nil},
+		{"the host binds ?n too", own + `?n = "a", probe(?n) => ?n`, want, []ns.Value{ns.S("a"), ns.S("b")}},
+		{"control: the host binds ?n to another value", own + `?n = "a", probe(?n) => ?n`, `
+?n = "a" held for none (called as "b" = "a")`, []ns.Value{ns.S("b")}},
+		{"control: an atom binds ?n first", own + `node(?n), ?n = "a", probe(?n) => ?n`, want, nil},
+		{"a module's relation after an atom and a filter (#596)", `node(?n), str.prefix(?n, "a"), house.probe(?n) => ?n`, module, nil},
+	}
+	for _, c := range cases {
+		var opts []Option
+		if c.bind != nil {
+			opts = append(opts, Bind(map[Var][]ns.Value{"n": c.bind}))
+		}
+		for _, ev := range whyEvaluators {
+			a := asked(t, ev, c.query, baseFor(v), opts...)
+			if got := a.String(); got != strings.TrimPrefix(c.want, "\n") {
+				t.Errorf("%s, %T:\n%s\nwant\n%s", c.name, ev, got, strings.TrimPrefix(c.want, "\n"))
+			}
+		}
+	}
+}
+
 func TestWhyNotLimitsSetsItsDepthAndBindings(t *testing.T) {
 	q := `reach(?x, ?y) :- edge(?x, ?y); reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y); reach("a", "x")`
 	shallow := asked(t, SemiNaive{}, q, baseFor(std(graph())), WhyNotLimits(1, 0))
