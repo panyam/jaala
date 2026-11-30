@@ -43,6 +43,12 @@ How `datalog` checks, rewrites and evaluates a program: Explain, citations, aggr
   probed unless the Source looks it up and the call has a constant, since that reads the store
   whole (`TestAReadStoppedAtTheBudgetIsNotKept` caught a streamed one read twice). Its test reuses the Base's derived cache so the query is cheap and
   only the probe hits the budget.
+- **`WhyNot(&a)` reruns prefixes of the written body** (`whynot.go`, #589) after an Eval with no
+  rows, each through `evaluate` on a copy of the Base, as `alone` does. A prefix that fails its
+  checks means the literal can't run yet, so it waits; only a budget or context error stops the
+  answer. Because it asks only whether each prefix has rows, every evaluator gives the same answer,
+  and its tests compare all three. It follows the query's own rules, never a module's, and its
+  hook is a deferred function in `evaluate` that skips `cold` runs.
 - **`CanonicalCites()` keeps each tuple's shortest derivation** (`canonical.go`, #22): fewest rule
   steps (a witness node's `height`), then the rule's written text, then the body nodes in written
   order by relation, values and a leaf's citations. It records witnesses to compare (so `tagWritten`

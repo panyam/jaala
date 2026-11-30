@@ -1,0 +1,213 @@
+package datalog
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/panyam/jaala/ns"
+)
+
+// asked runs query under ev with WhyNot and returns what it filled.
+func asked(t *testing.T, ev Evaluator, query string, b *Base, opts ...Option) *Absence {
+	t.Helper()
+	var a Absence
+	if _, err := ev.Eval(bg, mustParse(t, query), b, append(opts, WhyNot(&a))...); err != nil {
+		t.Fatalf("%T: %s: %v", ev, query, err)
+	}
+	return &a
+}
+
+var whyEvaluators = []Evaluator{Naive{}, SemiNaive{}, SemiNaive{WrittenOrder: true}}
+
+func TestWhyNotNamesTheFirstLiteralNoBindingGotPast(t *testing.T) {
+	cases := []struct{ name, query, want string }{
+		{"a join", `edge("a", ?x), edge(?x, "a") => ?x`, `
+edge(?x, "a") matched nothing (called as edge("b", "a"))
+  after ?x = "b"`},
+		{"a comparison, with every binding before it", `edge(?a, ?b), ?b = "q" => ?a`, `
+?b = "q" held for none (called as "b" = "q")
+  after ?a = "a", ?b = "b"; ?a = "b", ?b = "c"; ?a = "c", ?b = "d"`},
+		{"the first literal, with nothing reached before it", `edge("zz", ?b) => ?b`, `
+edge("zz", ?b) matched nothing`},
+		{"a not written first waits for what binds it", `not weight(?n, _), node(?n) => ?n`, `
+not weight(?n, _) let nothing through (called as not weight("a", _))
+  after ?n = "a"; ?n = "b"; ?n = "c"; ?n = "d"; ?n = "x"
+  because weight("a", 1) holds`},
+		{"a not over a derived relation", `heavy(?n) :- weight(?n, ?w), ?w > 2; node(?n), ?n = "d", not heavy(?n) => ?n`, `
+not heavy(?n) let nothing through (called as not heavy("d"))
+  after ?n = "d"
+  because heavy("d") holds`},
+		{"each rule asked with the call's values", `far(?a, ?c) :- edge(?a, ?b), edge(?b, ?c), weight(?c, 99); far(?a, ?c) :- edge(?c, ?a), weight(?c, 99); far("a", ?y) => ?y`, `
+far("a", ?y) matched nothing
+  in far(?a, ?c) :- edge(?a, ?b), edge(?b, ?c), weight(?c, 99), asked far("a", ?y):
+    weight(?c, 99) matched nothing (called as weight("c", 99))
+      after ?b = "b", ?c = "c"
+  in far(?a, ?c) :- edge(?c, ?a), weight(?c, 99), asked far("a", ?y):
+    edge(?c, ?a) matched nothing (called as edge(?c, "a"))`},
+		{"a head that can't be the call", `p("b", ?y) :- edge("a", ?y); p(?x, ?y) :- edge(?x, ?y), ?y = "zz"; p("a", ?y) => ?y`, `
+p("a", ?y) matched nothing
+  in p("b", ?y) :- edge("a", ?y), asked p("a", ?y): can't, its head has "b" where the call has "a"
+  in p(?x, ?y) :- edge(?x, ?y), ?y = "zz", asked p("a", ?y):
+    ?y = "zz" held for none (called as "b" = "zz")
+      after ?y = "b"`},
+		{"a head expression compared with the call's value", `twice(?x, ?y * 2) :- weight(?x, ?y); twice("a", 5)`, `
+twice("a", 5) matched nothing
+  in twice(?x, ?y * 2) :- weight(?x, ?y), asked twice("a", 5):
+    ?y * 2 = 5 held for none (called as 1 * 2 = 5)
+      after ?y = 1`},
+		{"recursion, as deep as whyDepth", `reach(?x, ?y) :- edge(?x, ?y); reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y); reach("b", "x")`, `
+reach("b", "x") matched nothing
+  in reach(?x, ?y) :- edge(?x, ?y), asked reach("b", "x"):
+    edge(?x, ?y) matched nothing (called as edge("b", "x"))
+  in reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y), asked reach("b", "x"):
+    reach(?z, ?y) matched nothing (called as reach("c", "x"))
+      after ?z = "c"
+      in reach(?x, ?y) :- edge(?x, ?y), asked reach("c", "x"):
+        edge(?x, ?y) matched nothing (called as edge("c", "x"))
+      in reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y), asked reach("c", "x"):
+        reach(?z, ?y) matched nothing (called as reach("d", "x"))
+          after ?z = "d"
+          in reach(?x, ?y) :- edge(?x, ?y), asked reach("d", "x"):
+            edge(?x, ?y) matched nothing (called as edge("d", "x"))
+          in reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y), asked reach("d", "x"):
+            edge(?x, ?z) matched nothing (called as edge("d", ?z))`},
+		{"a closure's walk", `edge(?a, ?b), graph.closure("edge", ?b, "x", 1, 0, ?d) => ?a`, `
+graph.closure("edge", ?b, "x", 1, 0, ?d) matched nothing (called as graph.closure("edge", "b", "x", 1, 0, ?d))
+  after ?a = "a", ?b = "b"; ?a = "b", ?b = "c"; ?a = "c", ?b = "d"
+  the walk from "b" reached 2 nodes: "c", "d"`},
+		{"a path walked back from its bound end", `graph.paths("edge", ?s, "x", "trail", 1, 3, ?p) => ?p`, `
+graph.paths("edge", ?s, "x", "trail", 1, 3, ?p) matched nothing
+  the walk back from "x" reached 0 nodes`},
+	}
+	for _, c := range cases {
+		for _, ev := range whyEvaluators {
+			a := asked(t, ev, c.query, baseFor(std(graph())))
+			if got, want := a.String(), strings.TrimPrefix(c.want, "\n"); got != want {
+				t.Errorf("%s: %T: %s\n%s\nwant\n%s", c.name, ev, c.query, got, want)
+			}
+		}
+	}
+}
+
+// One level past whyDepth is left unasked and marked, and a chain one step shorter is asked to its end:
+// the control shows the depth, not the chain's end, stopped the deeper one.
+func TestWhyNotStopsAtItsDepth(t *testing.T) {
+	const rules = `reach(?x, ?y) :- edge(?x, ?y); reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y); `
+	deepest := func(a *Absence) *AbsentLiteral {
+		sl := a.Goal.Stopped
+		for len(sl.Rules) == 2 && sl.Rules[1].Stopped != nil && sl.Rules[1].Stopped.Literal == "reach(?z, ?y)" {
+			sl = sl.Rules[1].Stopped
+		}
+		return sl
+	}
+	deep := deepest(asked(t, SemiNaive{}, rules+`reach("a", "x")`, baseFor(std(graph()))))
+	if !deep.Deeper || len(deep.Rules) != 0 || deep.Called != `reach("d", "x")` {
+		t.Errorf("from a: %+v", deep)
+	}
+	short := deepest(asked(t, SemiNaive{}, rules+`reach("b", "x")`, baseFor(std(graph()))))
+	if short.Deeper || len(short.Rules) != 2 {
+		t.Errorf("control, from b: %+v", short)
+	}
+}
+
+func TestWhyNotLeavesAnAnsweringQueryAlone(t *testing.T) {
+	a := asked(t, SemiNaive{}, `edge(?a, ?b) => ?a`, baseFor(std(graph())))
+	if a.Rows != 3 || a.Goal != nil || a.Error != "" {
+		t.Errorf("%+v", a)
+	}
+	a = asked(t, SemiNaive{}, `edge("zz", ?b) => ?b`, baseFor(std(graph())))
+	if a.Rows != 0 || a.Goal == nil {
+		t.Errorf("control, an empty answer: %+v", a)
+	}
+}
+
+// A goal variable the host binds reads as the constant it stands for, whether bound to one value or
+// several.
+func TestWhyNotReadsTheHostsBindings(t *testing.T) {
+	q := `edge(?s, ?x), edge(?x, "a") => ?x`
+	one := asked(t, SemiNaive{}, q, baseFor(std(graph())), Bind(map[Var][]ns.Value{"s": {ns.S("b")}}))
+	if sl := one.Goal.Stopped; sl == nil || sl.Called != `edge("c", "a")` {
+		t.Errorf("one value: %s", one)
+	}
+	several := asked(t, SemiNaive{}, q, baseFor(std(graph())), Bind(map[Var][]ns.Value{"s": {ns.S("b"), ns.S("c")}}))
+	if sl := several.Goal.Stopped; sl == nil || sl.Called != `edge("c", "a")` || len(sl.Reached) != 2 || sl.Reached[1]["x"].S != "d" {
+		t.Errorf("several values: %s", several)
+	}
+	unbound := asked(t, SemiNaive{}, q, baseFor(std(graph())))
+	if sl := unbound.Goal.Stopped; sl == nil || sl.Called != `edge("b", "a")` {
+		t.Errorf("control, unbound: %s", unbound)
+	}
+}
+
+func TestWhyNotsProbesCountNoWork(t *testing.T) {
+	q := `reach(?x, ?y) :- edge(?x, ?y); reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y); reach("a", "x")`
+	plain := baseFor(std(graph()))
+	if _, err := (SemiNaive{}).Eval(bg, mustParse(t, q), plain); err != nil {
+		t.Fatal(err)
+	}
+	withWhy := baseFor(std(graph()))
+	asked(t, SemiNaive{}, q, withWhy)
+	if plain.Work() == 0 || withWhy.Work() != plain.Work() {
+		t.Errorf("work %d with WhyNot, %d without", withWhy.Work(), plain.Work())
+	}
+}
+
+// A probe that runs out of the Eval's budget ends the answer with why, keeping what came before it.
+// The planned goal reads edge first, from its constant, so the Eval fits the budget; the written
+// order's first probe derives reach whole, and doesn't.
+func TestWhyNotStopsAtItsBudget(t *testing.T) {
+	src := ns.NewMemSource().Declare("edge", "from", "to")
+	for i := 0; i < 60; i++ {
+		src.Add("edge", ns.Tuple{Vals: []ns.Value{ns.S(fmt.Sprint(i)), ns.S(fmt.Sprint(i + 1))}})
+	}
+	q := `reach(?x, ?y) :- edge(?x, ?y); reach(?x, ?y) :- edge(?x, ?z), reach(?z, ?y); reach(?a, ?b), edge(?b, "zz") => ?a`
+	a := asked(t, SemiNaive{}, q, baseFor(std(src)), Budget(2000))
+	if a.Error == "" || !strings.Contains(a.Error, "budget") || a.Goal == nil || a.Goal.Stopped != nil {
+		t.Errorf("%+v\n%s", a, a)
+	}
+	a = asked(t, SemiNaive{}, q, baseFor(std(src)))
+	if a.Error != "" || a.Goal.Stopped == nil || a.Goal.Stopped.Literal != `edge(?b, "zz")` {
+		t.Errorf("control, no budget: %s", a)
+	}
+}
+
+func TestAnAbsenceReadsBackFromJSON(t *testing.T) {
+	a := asked(t, SemiNaive{}, `heavy(?n) :- weight(?n, ?w), ?w > 2; node(?n), ?n = "d", not heavy(?n) => ?n`, baseFor(std(graph())))
+	if a.Goal.Stopped.Blocked == nil || a.Goal.Stopped.Blocked.Rule == "" {
+		t.Fatalf("no derived witness: %s", a)
+	}
+	data, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back Absence
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.String() != a.String() || back.Goal.Stopped.Blocked.Rule != a.Goal.Stopped.Blocked.Rule {
+		t.Errorf("read back\n%s\nwant\n%s", back.String(), a.String())
+	}
+}
+
+// Under At the probes read the version the Eval did. Version 0 holds a->b and not b->c, version 1 the
+// reverse, so at 0 the second literal stops the row and at 1 the first does. The Across control
+// explains nothing and says so.
+func TestWhyNotAsksTheEvalsVersion(t *testing.T) {
+	src := ns.NewTimedMemSource(ns.Span(0, 2))
+	src.Declare("edge", "from", "to")
+	src.Add("edge", ns.Bits(0), nil, ns.S("a"), ns.S("b"))
+	src.Add("edge", ns.Bits(1), nil, ns.S("b"), ns.S("c"))
+	q := `edge("a", ?x), edge(?x, "c") => ?x`
+	for v, want := range map[ns.Version]string{0: `edge(?x, "c")`, 1: `edge("a", ?x)`} {
+		a := asked(t, SemiNaive{}, q, baseFor(std(src)), At(v))
+		if a.Goal == nil || a.Goal.Stopped == nil || a.Goal.Stopped.Literal != want {
+			t.Errorf("at %d: %s", v, a)
+		}
+	}
+	a := asked(t, SemiNaive{}, q, baseFor(std(src)), Across(ns.Span(0, 2)))
+	if a.Goal != nil || !strings.Contains(a.Error, "Across") {
+		t.Errorf("across: %+v", a)
+	}
+}

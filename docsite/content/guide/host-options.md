@@ -55,6 +55,12 @@ Each call `Empty` names is then run once more by itself, with only its own const
 
 The report is filled even when the `Eval` fails, so a query its `Budget` stopped still shows what spent the budget, and marks the literal it stopped in (`LiteralReport.Stopped`). Asking for it costs time in proportion to the rules and literals a query runs. Not asking costs nothing measurable, which is why it's off by default.
 
+## Why a row is missing
+
+`WhyNot` answers the question an author asks when a row they expected isn't there ([#589](https://github.com/panyam/jaala/issues/589)). Write the goal with the values you expected bound, and pass `WhyNot(&a)`. When the `Eval` answers no rows, the `Absence` names the first literal of the goal that no binding got past. It lists up to five bindings the literals before it reached, and the call it made with the first of them. When that literal reads a relation your query's own rules derive, `Rules` asks each of those rules the same question with the call's values, three rules deep. A rule whose head can't be the call says why, such as a constant that differs. A `not` that refused the call carries `Blocked`, the witness of the tuple that refused it. A `graph.closure` or `graph.paths` call carries `Walk`, the nodes its walk reached from the bound end. `Example_whyNot` in the code block above prints one, and `Absence` has JSON tags, so a host can show it in a panel.
+
+It takes the literals in the order you wrote them. A `not`, a comparison or a call whose inputs aren't bound yet waits for the literals that bind what it needs. Each step reruns a prefix of the body as a query of its own and asks whether it has rows, so every evaluator gives the same answer. That costs an `Eval` per literal. Each one runs under the `Eval`'s `Budget`, or 100,000 units of work when there is none, and none counts toward `Base.Work`. A probe that runs out sets `Absence.Error` and keeps what was found before it. An `Eval` that answers rows pays nothing more. `Report.Empty` runs nothing more. It reads the run's own counts, in the order the body ran, and doesn't ask a rule for the call's values. A relation a module's rules derive isn't followed yet.
+
 ## Sharing a base
 
 A `Base` pairs a vocabulary with one source's facts, and caches and indexes what it reads. It's safe to share between `Eval`s running at the same time, since each `Eval` keeps its own state. Build one per dataset, and reuse it for every query over that dataset, which mostly comes free once the vocabulary is built at startup.
