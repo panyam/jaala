@@ -50,6 +50,8 @@ How `datalog` checks, rewrites and evaluates a program: Explain, citations, aggr
   and its tests compare all three. It follows a module's rules too, from `Link`'s output, and its
   probes set `evalOptions.private` so `link` lets a goal call a private member's linked name
   (#593); nothing else sets it. Its hook in `evaluate` skips `cold` runs.
+  A probe selects each variable an `=` sets to a constant or an expression (`equalityVars`), since
+  a goal's default columns come from atoms only, and the call after `?n = "a"` lost `?n` (#595).
 - **`CanonicalCites()` keeps each tuple's shortest derivation** (`canonical.go`, #22): fewest rule
   steps (a witness node's `height`), then the rule's written text, then the body nodes in written
   order by relation, values and a leaf's citations. It records witnesses to compare (so `tagWritten`
