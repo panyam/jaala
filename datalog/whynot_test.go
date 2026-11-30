@@ -279,3 +279,14 @@ func TestWhyTextKeepsAQuotedTilde(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+// Report.Empty names a module's private member as the module writes it, not by its linked name.
+// control: the trail does reach the private member's rule.
+func TestExplainNamesAPrivateMemberAsWritten(t *testing.T) {
+	v := withModules(t, "deps", `reaches(?a, ?b) :- _hop(?a, ?b); _hop(?a, ?b) :- edge(?a, ?b), weight(?b, ?w), ?w < 0;`)
+	r := explained(t, SemiNaive{WrittenOrder: true}, `deps.reaches("c", "d")`, baseFor(v), Witnesses())
+	text := r.Empty.String()
+	if strings.Contains(text, privateSep) || !strings.Contains(text, "deps._hop") {
+		t.Errorf("%s", text)
+	}
+}

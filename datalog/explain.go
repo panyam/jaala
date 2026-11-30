@@ -697,7 +697,7 @@ func explainRelation(rel string) string {
 // of it, reach/bf+ what a semi-naive round added to it, prefix:0 a stored body prefix, reach:from1 and
 // reach:answer1 a factored walk, pushed{edge(?a, ?b), edge(?b, ?c)} a conjunction the Source evaluated
 // (#237), values:x a set-bound variable's values, facts:edge(?a, ?b, ?r) a call binding its fact to ?r
-// (#279), closure:edge the relation graph.closure walks (#281), paths:edge the one graph.paths walks (#280), and ?1.x a variable inlining renamed. Report uses it for every rule and literal it shows.
+// (#279), closure:edge the relation graph.closure walks (#281), paths:edge the one graph.paths walks (#280), ?1.x a variable inlining renamed, and deps._step a module's private member, without the linker's suffix. Report uses it for every rule and literal it shows.
 func ExplainName(s string) string {
 	r := strings.NewReplacer(
 		magicPrefix, "demand:",
@@ -714,7 +714,7 @@ func ExplainName(s string) string {
 		"\x00/", "/",
 		"\x00", "",
 	)
-	return r.Replace(s)
+	return whyText(r.Replace(s)) // a private member as its module writes it, deps._step (#593)
 }
 
 func sortedKeys[V any](m map[string]V) []string {
