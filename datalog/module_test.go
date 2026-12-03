@@ -323,6 +323,54 @@ func TestReadsFollowOnlyReachedRelations(t *testing.T) {
 	}
 }
 
+// Reads counts the atoms inside an aggregate's braces and an optional's, positive or negated, and
+// follows a module relation called there as it does one called outside. The control rows show the
+// fixture tells the cases apart: the same relations called outside the braces read the same.
+func TestReadsLookInsideAggregatesAndOptionals(t *testing.T) {
+	v := withModules(t, "m", `cheap(?x) :- node(?x); pricey(?x, ?w) :- weight(?x, ?w);`)
+	for _, c := range []struct{ why, text, want string }{
+		{"only inside an aggregate", `?k = count(?x) : { edge(?x, _) } => ?k`, "edge"},
+		{"inside and outside", `node(?y), ?k = count(distinct ?x) : { edge(?y, ?x) } => ?y, ?k`, "edge,node"},
+		{"negated inside", `node(?y), ?k = count(?x) : { edge(?y, ?x), not weight(?x, 3) } => ?y, ?k`, "edge,node,weight"},
+		{"a query rule inside", `r(?x) :- edge(?x, _); ?k = count(?x) : { r(?x) } => ?k`, "edge"},
+		{"a query rule outside (control)", `r(?x) :- edge(?x, _); r(?x) => ?x`, "edge"},
+		{"a module relation inside", `?k = count(?x) : { m.cheap(?x) } => ?k`, "node"},
+		{"a module relation outside (control)", `m.cheap(?x) => ?x`, "node"},
+		{"a module relation inside an optional", `edge(?n, _), optional { m.pricey(?n, ?w) } => ?n, ?w`, "edge,weight"},
+		{"a module relation negated inside", `node(?y), ?k = count(?x) : { edge(?y, ?x), not m.cheap(?x) } => ?y, ?k`, "edge,node"},
+	} {
+		q := mustParse(t, c.text)
+		if err := Validate(q, v); err != nil {
+			t.Fatalf("%s: %v", c.why, err)
+		}
+		if got := strings.Join(Reads(q, v), ","); got != c.want {
+			t.Errorf("%s: Reads(%s) = %s, want %s", c.why, c.text, got, c.want)
+		}
+	}
+}
+
+// Link loads a module relation called only inside an aggregate's braces, so the linked query holds
+// its rules. control: called outside the braces, it is loaded too.
+func TestLinkLoadsModuleRelationsInsideAggregates(t *testing.T) {
+	v := withModules(t, "m", `cheap(?x) :- node(?x); pricey(?x, ?w) :- weight(?x, ?w);`)
+	for _, text := range []string{
+		`?k = count(?x) : { m.cheap(?x) } => ?k`,
+		`m.cheap(?x) => ?x`,
+	} {
+		q, err := Link(mustParse(t, text), v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var heads []string
+		for _, r := range q.Rules {
+			heads = append(heads, r.Head.Relation)
+		}
+		if got := strings.Join(heads, ","); got != "m.cheap" {
+			t.Errorf("Link(%s) holds rules for %q, want m.cheap", text, got)
+		}
+	}
+}
+
 // Each failure Check can pin on one module says which module, where it came from, through errors.As;
 // two modules share net and only the second is broken. The message reads as it always has.
 func TestCheckFailuresNameTheirModule(t *testing.T) {
