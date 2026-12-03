@@ -289,15 +289,21 @@ func renameAtom(a Atom, name func(string) string) Atom {
 	return a
 }
 
-// ruleAtoms returns the atoms of a body, positive and negated.
+// ruleAtoms returns the atoms of a body, positive and negated, with those inside an aggregate's
+// braces and an optional's. Link and Reads run on a query before its aggregates and optionals are
+// lowered into rules, so an atom only the braces call would otherwise go unloaded and unread.
 func ruleAtoms(b Body) []*Atom {
 	var out []*Atom
 	for _, l := range b.Literals {
-		if l.Pos != nil {
+		switch {
+		case l.Pos != nil:
 			out = append(out, l.Pos)
-		}
-		if l.Neg != nil {
+		case l.Neg != nil:
 			out = append(out, l.Neg)
+		case l.Agg != nil:
+			out = append(out, ruleAtoms(l.Agg.Body)...)
+		case l.Opt != nil:
+			out = append(out, ruleAtoms(*l.Opt)...)
 		}
 	}
 	return out

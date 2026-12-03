@@ -62,21 +62,17 @@ func MustParse(s string) Query {
 // It counts reads inside the module relations the query reaches, since a check built on
 // net.has_test_point depends on whatever net.has_test_point reads, and only those: a relation
 // defined beside it in the same module, but never reached, is not a dependency. When the query does not link, it
-// reports the query's own reads, and Validate says why.
+// reports the query's own reads, and Validate says why. An atom inside an aggregate's braces or an
+// optional's counts as a read, as one outside them does.
 func Reads(q Query, reg *ns.Vocabulary) []string {
 	if linked, err := Link(q, reg); err == nil {
 		q = linked
 	}
 	seen := map[string]bool{}
 	visit := func(b Body) {
-		for _, l := range b.Literals {
-			for _, a := range []*Atom{l.Pos, l.Neg} {
-				if a == nil {
-					continue
-				}
-				if _, ok := reg.Schema(a.Relation); ok {
-					seen[a.Relation] = true
-				}
+		for _, a := range ruleAtoms(b) {
+			if _, ok := reg.Schema(a.Relation); ok {
+				seen[a.Relation] = true
 			}
 		}
 	}
