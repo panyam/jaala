@@ -16,7 +16,9 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
   and an S-size run (paid calls; `TestPilot` as #561's "Try it" says). chakra#343 is still open.
 - #573 (a ladder of N tiers) is `waiting` for a third model that earns a rung.
 - Selfcheck: passed on 45b131a (2026-11-25). Check `make selfcheck-status` before the next merge.
-- This run: merged #566, #568, #570, #576, #577, #578; no threads left.
+- chakra is at v0.7.0 in `nlmodels` and `docsite` (PR 601, unreleased here). 4 PRs have merged since the last
+  selfcheck, so `make selfcheck-status` will say one is due after the next merge.
+- This run: merged PR 601 (chakra v0.7.0 and its renames); no threads left.
 
 ## Across threads
 

@@ -32,6 +32,10 @@ v0.1.75 went out in tiers, from a `bump-root` that dropped the replaces and tidi
 published tags; that is why they took several commits. Put the upgrade note on the issue a
 host filed or the PR's own issue.
 
+A chakra bump can move names into a chakra package jaala didn't import before. The `nlmodels` job's
+dependency check in `.github/workflows/ci.yml` names chakra's packages one by one, so add the new
+package there, or the check reports it as an outside dependency (PR 601, chakra v0.7.0).
+
 ## Branches and PRs
 
 Create the branch before the first commit (`git branch --show-current` says so). #200's work was
