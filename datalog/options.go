@@ -115,6 +115,8 @@ type evalRun struct {
 	read    int64
 	held    int  // the answer rows or groups the goal held at its peak (Report.Held)
 	witness bool // record witnesses (see Witnesses)
+	// holds is the scratch slice every filter call's arguments go in (holdsArgs).
+	holds []ns.Value
 	// canonical keeps each tuple's canonical derivation (see CanonicalCites), and revised lists, by
 	// relation, the tuples a later derivation replaced since the last semi-naive mark.
 	canonical bool

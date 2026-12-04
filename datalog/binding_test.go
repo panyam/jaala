@@ -55,3 +55,21 @@ func TestResetRestoresASpellingTheExtensionReplaced(t *testing.T) {
 		t.Error("after reset ?y is still bound")
 	}
 }
+
+// A filter tested once per candidate allocates nothing per candidate (agni#2138). Building the
+// argument slice for every call, and copying the Builtin to the heap for the generator path's
+// closure, added two each, which was 55 MB of a Jetson check run in agni.
+func TestAFilterThatFailsAllocatesNothingPerCandidate(t *testing.T) {
+	q := mustParse(t, `pair(?x, ?y), str.prefix(?x, "z") => ?x`)
+	allocs := func(n int) float64 {
+		b := pairs(n)
+		if rows, err := (SemiNaive{}).Eval(bg, q, b); err != nil || len(rows) != 0 {
+			t.Fatalf("str.prefix over %d pairs: %v, %v", n, rows, err)
+		}
+		return testing.AllocsPerRun(5, func() { _, _ = (SemiNaive{}).Eval(bg, q, b) })
+	}
+	small, large := allocs(100), allocs(2000)
+	if large-small > 50 {
+		t.Errorf("1900 more candidates the filter rejects allocated %.0f more times (%.0f against %.0f), want none", large-small, large, small)
+	}
+}
