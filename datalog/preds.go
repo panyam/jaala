@@ -1,11 +1,13 @@
 package datalog
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"github.com/panyam/jaala/ns"
 	"slices"
 	"strings"
+
+	"github.com/panyam/jaala/ns"
 )
 
 // This file is the single positive primitive of the evaluator: extendAtom. Every callable relation —
@@ -34,7 +36,7 @@ func extendBuiltin(bi ns.Builtin, atom *Atom, bnd *binding, b *Base, yield func(
 		}
 	}
 	if bi.Holds != nil {
-		args := make([]ns.Value, len(atom.Args))
+		args := b.holdsArgs(len(atom.Args))
 		for i, a := range atom.Args {
 			v, ok := resolve(a, bnd)
 			if !ok {
@@ -51,7 +53,7 @@ func extendBuiltin(bi ns.Builtin, atom *Atom, bnd *binding, b *Base, yield func(
 		}
 		if b.witnessing() {
 			m := bnd.mark()
-			bnd.last = leaf(atom.Relation, args, nil)
+			bnd.last = leaf(atom.Relation, slices.Clone(args), nil) // args is the run's scratch
 			err := yield(bnd)
 			bnd.reset(m)
 			return err
@@ -66,15 +68,22 @@ func extendBuiltin(bi ns.Builtin, atom *Atom, bnd *binding, b *Base, yield func(
 		v, ok := resolve(a, bnd)
 		args[i] = ns.Arg{Value: v, Bound: ok}
 	}
+	return genBuiltin(bi.Gen, bi.Types, atom, args, bnd, b, yield)
+}
+
+// genBuiltin runs a generator. It is its own function so that the closure it hands Gen captures
+// only these few values: when extendBuiltin built the closure itself, the compiler moved the whole
+// Builtin it captured to the heap on every call, filters included.
+func genBuiltin(gen func(context.Context, ns.Source, []ns.Arg, func([]ns.Value, []string) error) error, types []ns.ArgType, atom *Atom, args []ns.Arg, bnd *binding, b *Base, yield func(*binding) error) error {
 	m := bnd.mark()
-	return bi.Gen(b.run.context(), b.src, args, func(vals []ns.Value, cites []string) error {
+	return gen(b.run.context(), b.src, args, func(vals []ns.Value, cites []string) error {
 		if err := b.countWork(); err != nil {
 			return err
 		}
 		if len(vals) != len(atom.Args) {
 			return fmt.Errorf("query: internal: %s emitted %d values for %d arguments", atom.Relation, len(vals), len(atom.Args))
 		}
-		vals, _ = normalizeValues(b.units(), vals, bi.Types) // read as its declared types, as a relation's tuples are
+		vals, _ = normalizeValues(b.units(), vals, types) // read as its declared types, as a relation's tuples are
 		if !unify(atom.Args, ns.Tuple{Vals: vals, Cites: cites}, bnd) {
 			return nil
 		}
@@ -355,4 +364,17 @@ func (b *Base) derivedSchema(rel string) (ns.Schema, bool) {
 		s.Labels[i], s.Types[i] = a.Name, a.ArgType
 	}
 	return s, true
+}
+
+// holdsArgs returns a slice of n values for a filter's arguments. Within a run it is one scratch
+// slice, reused by every filter call, since ns.Builtin.Holds must not keep its args. The engine
+// copies it where it keeps the values, in a witness.
+func (b *Base) holdsArgs(n int) []ns.Value {
+	if b.run == nil {
+		return make([]ns.Value, n)
+	}
+	if cap(b.run.holds) < n {
+		b.run.holds = make([]ns.Value, n)
+	}
+	return b.run.holds[:n]
 }

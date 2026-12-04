@@ -971,8 +971,24 @@ func deferComparisons(lits []Literal, reg *ns.Vocabulary) []Literal {
 }
 
 func solve(lits []Literal, i int, bnd *binding, b *Base, emit func(*binding) error) error {
+	s := &solver{lits: lits, b: b, emit: emit}
+	return s.solve(i, bnd)
+}
+
+// solver solves one body for one caller. It keeps one continuation per positive literal, so a
+// binding that literal i yields reuses i's continuation. Building that closure in solveAt allocated
+// it once per binding, for every literal after the first (agni#2138).
+type solver struct {
+	lits  []Literal
+	b     *Base
+	emit  func(*binding) error
+	conts []func(*binding) error
+}
+
+func (s *solver) solve(i int, bnd *binding) error {
+	lits, b, emit := s.lits, s.b, s.emit
 	if b.run == nil || b.run.explain == nil || b.run.explain.quiet {
-		return solveAt(lits, i, bnd, b, emit, nil)
+		return s.solveAt(i, bnd, nil)
 	}
 	// Explaining: the work from here is literal i's, and what a solution costs to keep (its
 	// negations, storing a derived tuple) is the body's. Kept out of solveAt, whose closure would
@@ -989,10 +1005,10 @@ func solve(lits []Literal, i int, bnd *binding, b *Base, emit func(*binding) err
 		e.access("comparison")
 	}
 	if lr == nil {
-		return solveAt(lits, i, bnd, b, emit, nil)
+		return s.solveAt(i, bnd, nil)
 	}
 	passed := lr.Passed
-	err := solveAt(lits, i, bnd, b, emit, lr)
+	err := s.solveAt(i, bnd, lr)
 	if err == nil && lr.Passed == passed && lr.Missed == "" {
 		lr.Missed = called(lits[i], bnd) // bnd is back as it was called, its extensions reset
 	}
@@ -1000,7 +1016,8 @@ func solve(lits []Literal, i int, bnd *binding, b *Base, emit func(*binding) err
 }
 
 // solveAt solves literal i on, counting in lr, when an Eval explains itself, the bindings it passes.
-func solveAt(lits []Literal, i int, bnd *binding, b *Base, emit func(*binding) error, lr *LiteralReport) error {
+func (s *solver) solveAt(i int, bnd *binding, lr *LiteralReport) error {
+	lits, b, emit := s.lits, s.b, s.emit
 	if i == len(lits) {
 		return emit(bnd)
 	}
@@ -1015,7 +1032,7 @@ func solveAt(lits []Literal, i int, bnd *binding, b *Base, emit func(*binding) e
 			if lr != nil {
 				lr.Passed++
 			}
-			return solve(lits, i+1, bnd, b, emit)
+			return s.solve(i+1, bnd)
 		}
 		return nil
 	case lit.Neg != nil:
@@ -1023,24 +1040,41 @@ func solveAt(lits []Literal, i int, bnd *binding, b *Base, emit func(*binding) e
 		// filter). A Neg here would be an internal error, not a user one.
 		return fmt.Errorf("query: internal: negated literal reached the positive solver")
 	case lit.Pos != nil:
-		return b.extendAtom(lit.Pos, bnd, func(ext *binding) error {
-			// What this appends to ext.wit goes when the extension resets to its mark.
-			if b.witnessing() {
-				if ext.parts != nil {
-					ext.wit = append(ext.wit, ext.parts...)
-				} else {
-					ext.wit = append(ext.wit, placed{at: lit.at, node: ext.last})
-				}
-				ext.last, ext.parts = nil, nil
-			}
-			if lr != nil {
+		if lr != nil {
+			return b.extendAtom(lit.Pos, bnd, func(ext *binding) error {
 				lr.Passed++ // the next literal's solve puts lr back as current when it returns
-			}
-			return solve(lits, i+1, ext, b, emit)
-		})
+				return s.next(i, ext)
+			})
+		}
+		return b.extendAtom(lit.Pos, bnd, s.cont(i))
 	default:
 		return fmt.Errorf("query: empty literal")
 	}
+}
+
+// cont is literal i's continuation, built on first use.
+func (s *solver) cont(i int) func(*binding) error {
+	if s.conts == nil {
+		s.conts = make([]func(*binding) error, len(s.lits))
+	}
+	if s.conts[i] == nil {
+		s.conts[i] = func(ext *binding) error { return s.next(i, ext) }
+	}
+	return s.conts[i]
+}
+
+// next carries a binding literal i extended on to literal i+1. What it appends to ext.wit goes when
+// the extension resets to its mark.
+func (s *solver) next(i int, ext *binding) error {
+	if s.b.witnessing() {
+		if ext.parts != nil {
+			ext.wit = append(ext.wit, ext.parts...)
+		} else {
+			ext.wit = append(ext.wit, placed{at: s.lits[i].at, node: ext.last})
+		}
+		ext.last, ext.parts = nil, nil
+	}
+	return s.solve(i+1, ext)
 }
 
 // unify matches an atom's args against one fact, extending bnd in place: a constant must equal the

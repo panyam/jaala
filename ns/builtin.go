@@ -27,6 +27,10 @@ type Builtin struct {
 	// (Accepts) rather than two length checks that could drift.
 	MaxArity int
 	// Holds is a filter's test over its (all-bound) argument values.
+	//
+	// args is valid only during the call. The engine passes one slice to every filter call of an
+	// Eval and overwrites it between calls, so Holds must not keep it, as Gen must not keep vals. A
+	// filter that needs the values later copies them.
 	Holds func(args []Value) (bool, error)
 	// Modes lists the binding patterns a generator accepts: in each mode, the positions that must be
 	// bound when it is called. A generator that walks out from either end of a path has two modes,
@@ -124,7 +128,8 @@ func (bi Builtin) Satisfied(bound []bool) bool {
 	return false
 }
 
-// Filter builds a filter Builtin from a boolean over its all-bound argument values.
+// Filter builds a filter Builtin from a boolean over its all-bound argument values. holds must not
+// keep its args (see Builtin.Holds).
 func Filter(arity int, holds func(args []Value) (bool, error)) Builtin {
 	return Builtin{Arity: arity, Holds: holds}
 }
