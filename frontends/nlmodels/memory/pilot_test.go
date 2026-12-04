@@ -14,6 +14,7 @@ import (
 	agent "github.com/panyam/chakra"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/longmemeval"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
 )
 
@@ -33,7 +34,7 @@ func TestPilot(t *testing.T) {
 	}
 	model := envOr("JAALA_PILOT_MODEL", "gpt-5.5")
 	perType, _ := strconv.Atoi(envOr("JAALA_PILOT_PER_TYPE", "2"))
-	p, err := agent.NewResponsesProvider(agent.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: model,
+	p, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: model,
 		APIKey: os.Getenv("OPENAI_API_KEY")})
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +46,7 @@ func TestPilot(t *testing.T) {
 		prices = eval.Prices{model: {Input: in, Output: out}}
 	}
 	judgeModel := envOr("JAALA_PILOT_JUDGE", "gpt-4o-2024-08-06")
-	jp, err := agent.NewResponsesProvider(agent.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: judgeModel,
+	jp, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: judgeModel,
 		APIKey: os.Getenv("OPENAI_API_KEY")})
 	if err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
 )
@@ -58,7 +58,7 @@ func Example_llamaServer() {
 	if err != nil {
 		panic(err)
 	}
-	prov, err := agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: srv.URL + "/v1"})
+	prov, err := provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: srv.URL + "/v1"})
 	if err != nil {
 		panic(err)
 	}

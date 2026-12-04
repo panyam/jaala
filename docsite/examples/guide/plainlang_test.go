@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	agent "github.com/panyam/chakra"
 	"strings"
+
+	"github.com/panyam/chakra/chakratest"
 
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nl"
@@ -113,17 +114,17 @@ func Example_explainAnError() {
 // scripted stands in for a model: chakra's StubProvider replying with the
 // drafts in turn. A host's provider asks a real one, a local model through
 // chakra's llama.cpp preset or a hosted one.
-func scripted(drafts ...string) *agent.StubProvider {
-	var turns []agent.StubTurn
+func scripted(drafts ...string) *chakratest.StubProvider {
+	var turns []chakratest.StubTurn
 	for _, d := range drafts {
-		turns = append(turns, agent.StubTurn{Text: d})
+		turns = append(turns, chakratest.StubTurn{Text: d})
 	}
-	return agent.NewStubProvider(turns...)
+	return chakratest.NewStubProvider(turns...)
 }
 
 // told prints what the model was told after each refused draft: the last
 // message of every request after the first.
-func told(model *agent.StubProvider) {
+func told(model *chakratest.StubProvider) {
 	for _, req := range model.Requests()[1:] {
 		fmt.Printf("told: %s\n\n", req.Messages[len(req.Messages)-1].Text)
 	}

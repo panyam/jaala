@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/internal/gbnf"
@@ -46,7 +47,7 @@ func TestARealServerHoldsTheRunnersAnswersToTheGrammar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: url + "/v1"})
+	p, err := provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: url + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func TestARealServerHoldsATextRolesRepliesToTheActionGrammar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: url + "/v1"})
+	p, err := provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: url + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,7 @@ func TestARealServerHoldsExtractsRepliesToItsGrammar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: url + "/v1"})
+	p, err := provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: url + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
