@@ -131,7 +131,7 @@ func New(v *ns.Vocabulary, pack *nl.Pack, cfg Config) (*Translator, error) {
 
 // Ask translates question on chakra Runners (#496): the pack's grounder, examples and checks, the
 // model and then the fallback, each a turn whose replies an nl.Session judges, with the Config's
-// actions as tools, its vote as an agent.Consensus and its budget as the turn's. The Trace holds
+// actions as tools, its vote as an think.Consensus and its budget as the turn's. The Trace holds
 // every try, also when Ask fails, and Abstain turns what its policy covers into an *nl.Abstained.
 func (t *Translator) Ask(ctx context.Context, question string) (nl.Program, nl.Trace, error) {
 	return t.Translate(ctx, question, t.opts, true, t.fallback != nil)

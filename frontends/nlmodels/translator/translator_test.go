@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/ns"
@@ -35,7 +36,7 @@ func (r *recorder) Stream(ctx context.Context, req agent.ProviderRequest) (agent
 	if err != nil {
 		return nil, err
 	}
-	return agent.NewStubProvider(agent.StubTurn{Text: res.Text}).Stream(ctx, req)
+	return chakratest.NewStubProvider(chakratest.StubTurn{Text: res.Text}).Stream(ctx, req)
 }
 
 func (r *recorder) ProviderCapabilities() agent.Capabilities { return r.caps }

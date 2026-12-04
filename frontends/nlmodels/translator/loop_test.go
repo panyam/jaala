@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/internal/guide"
 )
@@ -52,7 +53,7 @@ func (m *metered) Stream(ctx context.Context, req agent.ProviderRequest) (agent.
 		}
 		ds = append(ds, d)
 	}
-	return agent.NewStubProvider(agent.StubTurn{Deltas: ds}).Stream(ctx, req)
+	return chakratest.NewStubProvider(chakratest.StubTurn{Deltas: ds}).Stream(ctx, req)
 }
 
 // A Step carries its own call's tokens, and a Try its reply's and the guided call that rewrote it.

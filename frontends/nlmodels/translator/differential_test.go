@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/internal/guide"
@@ -61,12 +62,12 @@ func (s *script) Stream(ctx context.Context, req agent.ProviderRequest) (agent.S
 	if err != nil {
 		return nil, err
 	}
-	return agent.NewStubProvider(t).Stream(ctx, req)
+	return chakratest.NewStubProvider(t).Stream(ctx, req)
 }
 
 func (s *script) ProviderCapabilities() agent.Capabilities { return llamaCaps }
 
-func (s *script) turn(req agent.ProviderRequest) (agent.StubTurn, error) {
+func (s *script) turn(req agent.ProviderRequest) (chakratest.StubTurn, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(req.Tools) > 0 {
@@ -76,15 +77,15 @@ func (s *script) turn(req agent.ProviderRequest) (agent.StubTurn, error) {
 	q, _, _ := strings.Cut(req.Messages[0].Text, "\n")
 	if text, ok := s.final[q]; ok && req.Guided != nil && len(req.Tools) == 0 {
 		delete(s.final, q)
-		return agent.StubTurn{Text: text}, nil
+		return chakratest.StubTurn{Text: text}, nil
 	}
 	delete(s.final, q)
 	r, err := s.next(q)
 	if err != nil {
-		return agent.StubTurn{}, err
+		return chakratest.StubTurn{}, err
 	}
 	if len(req.Tools) == 0 {
-		return agent.StubTurn{Text: r}, nil
+		return chakratest.StubTurn{Text: r}, nil
 	}
 	if name, arg, ok := textAction(r); ok {
 		key := map[string]string{nl.ActionLook: "name", nl.ActionFind: "name", nl.ActionValues: "target", nl.ActionTry: "draft", nl.ActionAdd: "literal", nl.ActionPaths: "ends"}[name]
@@ -95,12 +96,12 @@ func (s *script) turn(req agent.ProviderRequest) (agent.StubTurn, error) {
 		var tc agent.ToolCall
 		raw, _ := json.Marshal(map[string]any{"id": fmt.Sprintf("call-%d", s.asked[q]), "name": name, "args": args})
 		if err := json.Unmarshal(raw, &tc); err != nil {
-			return agent.StubTurn{}, err
+			return chakratest.StubTurn{}, err
 		}
-		return agent.StubTurn{ToolCalls: []agent.ToolCall{tc}}, nil
+		return chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc}}, nil
 	}
 	s.final[q] = r
-	return agent.StubTurn{Text: r}, nil
+	return chakratest.StubTurn{Text: r}, nil
 }
 
 // textAction reads a reply as nl's text actions are read.

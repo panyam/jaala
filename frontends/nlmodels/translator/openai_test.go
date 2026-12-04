@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
 )
@@ -37,7 +37,7 @@ func TestEvalOnOpenAI(t *testing.T) {
 	if os.Getenv("JAALA_OPENAI_DECLINE") != "0" {
 		abstain = &nl.Abstain{Declined: true}
 	}
-	p, err := agent.NewResponsesProvider(agent.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: model,
+	p, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: model,
 		APIKey: os.Getenv("OPENAI_API_KEY"), ReasoningEffort: effort})
 	if err != nil {
 		t.Fatal(err)

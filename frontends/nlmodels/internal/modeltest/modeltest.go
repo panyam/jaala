@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/chakratest"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
 	"github.com/panyam/jaala/ns"
@@ -102,13 +103,13 @@ func prompt(req agent.ProviderRequest) Prompt {
 }
 
 // call is the model's next reply to req, as a stub turn with its usage.
-func (p *provider) call(ctx context.Context, req agent.ProviderRequest) (agent.StubTurn, *agent.Usage, error) {
+func (p *provider) call(ctx context.Context, req agent.ProviderRequest) (chakratest.StubTurn, *agent.Usage, error) {
 	p.mu.Lock()
 	if p.final != "" && req.Guided != nil && len(req.Tools) == 0 {
 		text := p.final
 		p.final = ""
 		p.mu.Unlock()
-		return agent.StubTurn{Text: text}, nil, nil
+		return chakratest.StubTurn{Text: text}, nil, nil
 	}
 	p.final = ""
 	p.calls++
@@ -125,7 +126,7 @@ func (p *provider) call(ctx context.Context, req agent.ProviderRequest) (agent.S
 	}
 	c, err := p.m.Complete(ctx, prompt(req))
 	if err != nil {
-		return agent.StubTurn{}, nil, err
+		return chakratest.StubTurn{}, nil, err
 	}
 	u := &agent.Usage{InputTokens: c.TokensIn, OutputTokens: c.TokensOut, CachedInputTokens: c.TokensCached}
 	if len(req.Tools) > 0 {
@@ -138,15 +139,15 @@ func (p *provider) call(ctx context.Context, req agent.ProviderRequest) (agent.S
 			var tc agent.ToolCall
 			raw, _ := json.Marshal(map[string]any{"id": fmt.Sprintf("call-%d", n), "name": name, "args": args})
 			if err := json.Unmarshal(raw, &tc); err != nil {
-				return agent.StubTurn{}, nil, err
+				return chakratest.StubTurn{}, nil, err
 			}
-			return agent.StubTurn{ToolCalls: []agent.ToolCall{tc}}, u, nil
+			return chakratest.StubTurn{ToolCalls: []agent.ToolCall{tc}}, u, nil
 		}
 		p.mu.Lock()
 		p.final = c.Text
 		p.mu.Unlock()
 	}
-	return agent.StubTurn{Text: c.Text}, u, nil
+	return chakratest.StubTurn{Text: c.Text}, u, nil
 }
 
 func (p *provider) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
@@ -178,7 +179,7 @@ func (p *provider) Stream(ctx context.Context, req agent.ProviderRequest) (agent
 		reason = "tool_calls"
 	}
 	ds = append(ds, agent.Delta{Kind: agent.DeltaFinish, FinishReason: reason})
-	return agent.NewStubProvider(agent.StubTurn{Deltas: ds}).Stream(ctx, req)
+	return chakratest.NewStubProvider(chakratest.StubTurn{Deltas: ds}).Stream(ctx, req)
 }
 
 // TextAction reads a reply as nl's text actions are read.

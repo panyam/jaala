@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/provider"
 	"github.com/panyam/jaala/frontends/nl"
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
 )
@@ -53,7 +53,7 @@ func served(t *testing.T, reply string) (*httptest.Server, func() []map[string]a
 func TestThePresetsSendWhatTheServerReads(t *testing.T) {
 	v := vocabulary(t)
 	s, got := served(t, `edge(?a, ?b) => ?a`)
-	p, err := agent.NewLlamaCppProvider(agent.LlamaCppConfig{BaseURL: s.URL + "/v1"})
+	p, err := provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: s.URL + "/v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestThePresetsSendWhatTheServerReads(t *testing.T) {
 		t.Errorf("the draws' seeds %v and %v", bodies[1]["seed"], bodies[2]["seed"])
 	}
 
-	o, err := agent.NewOllamaProvider(agent.OllamaConfig{BaseURL: s.URL + "/v1", Model: "qwen2.5-coder:7b"})
+	o, err := provider.NewOllama(provider.OllamaConfig{BaseURL: s.URL + "/v1", Model: "qwen2.5-coder:7b"})
 	if err != nil {
 		t.Fatal(err)
 	}

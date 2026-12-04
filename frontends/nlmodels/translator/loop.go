@@ -11,7 +11,9 @@ import (
 	"time"
 
 	agent "github.com/panyam/chakra"
+	chakramem "github.com/panyam/chakra/memory"
 	"github.com/panyam/chakra/presets"
+	"github.com/panyam/chakra/think"
 	"github.com/panyam/jaala/frontends/nl"
 )
 
@@ -79,7 +81,7 @@ var errLowAgreement = errors.New("the drafts agreed too little on an answer")
 
 // run is one question: an nl.Session's pieces on chakra Runners (#496). It is what nl.Translate's loop was,
 // with chakra doing the asking: a turn per model, each reply judged by the session's Conversation as
-// a TurnEnd hook, the actions as tools, a vote as an agent.Consensus, and the fallback a turn of its
+// a TurnEnd hook, the actions as tools, a vote as an think.Consensus, and the fallback a turn of its
 // own over a fresh conversation. handoff, when set, is an earlier tier's draft the first role's
 // conversation starts from (Conversation.Handoff).
 func (t *Translator) run(ctx context.Context, question string, o nl.Options, roles []*role, handoff *nl.Try) (nl.Program, nl.Trace, error) {
@@ -434,7 +436,7 @@ func (l *loop) preset(s *nl.Session, c *nl.Conversation, r *role, prefix, gramma
 		g.Tools = l.tools(tools, c, r)
 	}
 	if p := l.o.Pack; p != nil && p.Preview != nil && l.o.Base != nil {
-		g.Retrievers = []agent.Retriever{l.preview(s)}
+		g.Retrievers = []chakramem.Retriever{l.preview(s)}
 	}
 	if l.o.Actions != nil && l.o.Actions.Ledger {
 		g.Ledger, g.LedgerSync = l.ledger(s, c)
@@ -538,17 +540,17 @@ func newest(text string, n int) string {
 // kept out of the turn's record. emit keeps the block from the stage's event (RetrievalInfo.Block) in
 // l.shown, so Compact's stage, which rewrites the messages on every call, puts it back, and a vote's
 // history carries it.
-func (l *loop) preview(s *nl.Session) agent.Retriever {
-	return agent.NewRetriever("jaala.preview", func(ctx context.Context, _ agent.RetrievalQuery) ([]agent.Snippet, error) {
+func (l *loop) preview(s *nl.Session) chakramem.Retriever {
+	return chakramem.NewRetriever("jaala.preview", func(ctx context.Context, _ chakramem.RetrievalQuery) ([]chakramem.Snippet, error) {
 		l.mu.Lock()
 		samples, err := s.Preview(ctx)
 		l.mu.Unlock()
 		if len(samples) == 0 {
 			return nil, err
 		}
-		out := make([]agent.Snippet, len(samples))
+		out := make([]chakramem.Snippet, len(samples))
 		for i, sm := range samples {
-			out[i] = agent.Snippet{Source: sm.Target, Text: sm.Text, Score: float64(len(samples) - i)}
+			out[i] = chakramem.Snippet{Source: sm.Target, Text: sm.Text, Score: float64(len(samples) - i)}
 		}
 		return out, nil
 	})
@@ -727,7 +729,7 @@ func toolArg(tc agent.ToolCall) string {
 }
 
 // vote draws more answers to what first answered, from history, as nl's Options.Vote does: an
-// agent.Consensus with first as its prior, each draw one guided call with no tools, judged and keyed
+// think.Consensus with first as its prior, each draw one guided call with no tools, judged and keyed
 // by the session. It returns the program most draws agree with, first among equals, with Confidence's
 // Drawn and Agreed from the vote, and adds each draw to the Trace's Votes.
 func (l *loop) vote(ctx context.Context, s *nl.Session, r *role, history []agent.Message, first nl.Program) (nl.Program, error) {
@@ -763,7 +765,7 @@ func (l *loop) vote(ctx context.Context, s *nl.Session, r *role, history []agent
 	if vt.Parallel {
 		parallel = vt.Total() - 1
 	}
-	cons := agent.Consensus{Runner: runner, Draws: vt.Total() - 1, Prior: []*agent.TurnResult{prior}, Parallel: parallel,
+	cons := think.Consensus{Runner: runner, Draws: vt.Total() - 1, Prior: []*agent.TurnResult{prior}, Parallel: parallel,
 		Key: func(res *agent.TurnResult) (string, bool) {
 			if res == prior {
 				return s.Key(first), true
@@ -831,8 +833,8 @@ func (l *loop) callsMade() int {
 
 // drawnIn are the vote's draws that were asked, the failed included and the unstarted left out, as
 // nl's vote counts them.
-func (l *loop) drawnIn(res *agent.ConsensusResult) []agent.DrawResult {
-	var out []agent.DrawResult
+func (l *loop) drawnIn(res *think.ConsensusResult) []think.DrawResult {
+	var out []think.DrawResult
 	for _, d := range res.Draws {
 		if !d.Prior && (d.Result != nil || d.Err != "" && (res.Stopped == nil || d.Err != res.Stopped.Error())) {
 			out = append(out, d)

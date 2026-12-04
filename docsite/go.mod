@@ -33,7 +33,7 @@ require (
 )
 
 require (
-	github.com/panyam/chakra v0.5.0
+	github.com/panyam/chakra v0.7.0
 	github.com/panyam/jaala v0.1.112
 	github.com/panyam/jaala/frontends/cypher v0.1.112
 	github.com/panyam/jaala/frontends/mcp v0.1.112

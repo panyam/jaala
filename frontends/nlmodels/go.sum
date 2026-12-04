@@ -10,8 +10,8 @@ github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 h1:PYKzliEgITj
 github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4/go.mod h1:r4w70xmWCQKmi1ONH4KIaBptdivuRPyosB9RmPlGEwA=
 github.com/invopop/jsonschema v0.14.0 h1:MHQqLhvpNUZfw+hM3AZDYK7jxO8FZoQeQM77g8iyZjg=
 github.com/invopop/jsonschema v0.14.0/go.mod h1:ygm6C2EaVNMBDPpaPlnOA2pFAxBnxGjFlMZABxm9n2I=
-github.com/panyam/chakra v0.5.0 h1:G0gH/HIEz9Ydw3cmJGjr71vwgst+tlhfsd+TiWvt/lc=
-github.com/panyam/chakra v0.5.0/go.mod h1:+I2bBBlpSkh2aN5PisFC8iYF2JAEav09Efr7x3jn+z0=
+github.com/panyam/chakra v0.7.0 h1:FoB09QXRptSlNuHdhub5hSgRZAZdYTGKWNkxXAudPVU=
+github.com/panyam/chakra v0.7.0/go.mod h1:+I2bBBlpSkh2aN5PisFC8iYF2JAEav09Efr7x3jn+z0=
 github.com/panyam/gocurrent v0.1.4 h1:0ec8QcmwWRcDw3XNsWpb5daCECuwFQZgO4LFly1+JD4=
 github.com/panyam/gocurrent v0.1.4/go.mod h1:456+JKFMjKaVYkAk6zeqPE+5NYjnvgg9CwMLDcaXKS4=
 github.com/panyam/goutils v0.1.16 h1:02Wa85kyVEQfcFS5iI4kL9j6LhHqooIydBmH3Sw0gzY=
