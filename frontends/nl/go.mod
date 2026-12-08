@@ -2,6 +2,6 @@ module github.com/panyam/jaala/frontends/nl
 
 go 1.27.4
 
-require github.com/panyam/jaala v0.1.114
+require github.com/panyam/jaala v0.1.115
 
 replace github.com/panyam/jaala => ../../
