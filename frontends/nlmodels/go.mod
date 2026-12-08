@@ -3,7 +3,7 @@ module github.com/panyam/jaala/frontends/nlmodels
 go 1.27.4
 
 require (
-	github.com/panyam/chakra v0.8.0
+	github.com/panyam/chakra v0.9.0
 	github.com/panyam/jaala v0.1.114
 	github.com/panyam/jaala/frontends/cypher v0.1.114
 	github.com/panyam/jaala/frontends/nl v0.1.114
@@ -16,7 +16,7 @@ require (
 	github.com/invopop/jsonschema v0.14.0 // indirect
 	github.com/panyam/gocurrent v0.1.4 // indirect
 	github.com/panyam/goutils v0.1.17 // indirect
-	github.com/panyam/mcpkit v0.8.26 // indirect
+	github.com/panyam/mcpkit v0.8.27 // indirect
 	github.com/panyam/servicekit v0.2.9 // indirect
 	github.com/pb33f/ordered-map/v2 v2.3.1 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect

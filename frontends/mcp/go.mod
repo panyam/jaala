@@ -6,7 +6,7 @@ require (
 	github.com/panyam/jaala v0.1.114
 	github.com/panyam/jaala/frontends/cypher v0.1.114
 	github.com/panyam/jaala/frontends/nl v0.1.114
-	github.com/panyam/mcpkit v0.8.26
+	github.com/panyam/mcpkit v0.8.27
 )
 
 require (

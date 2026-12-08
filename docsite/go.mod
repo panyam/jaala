@@ -33,13 +33,13 @@ require (
 )
 
 require (
-	github.com/panyam/chakra v0.8.0
+	github.com/panyam/chakra v0.9.0
 	github.com/panyam/jaala v0.1.114
 	github.com/panyam/jaala/frontends/cypher v0.1.114
 	github.com/panyam/jaala/frontends/mcp v0.1.114
 	github.com/panyam/jaala/frontends/nl v0.1.114
 	github.com/panyam/jaala/frontends/nlmodels v0.1.114
-	github.com/panyam/mcpkit v0.8.26
+	github.com/panyam/mcpkit v0.8.27
 	github.com/panyam/s3gen v0.1.10
 	gopkg.in/yaml.v3 v3.0.1
 )
