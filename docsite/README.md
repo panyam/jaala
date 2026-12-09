@@ -12,7 +12,7 @@ make -C docsite build   # build into docsite/dist
 make -C docsite check   # build, then run every docsite test: the mission's exercise (#104)
 ```
 
-`.github/workflows/docs.yml` runs `make check` on every PR and deploys `dist/` to Pages from `main`.
+`.github/workflows/docs.yml` runs `make check` on each published release and deploys `dist/` to Pages.
 
 ## Layout
 
