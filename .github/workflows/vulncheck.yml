@@ -8,7 +8,7 @@ on:
     # Mondays 06:30 UTC.
     - cron: '30 6 * * 1'
   push:
-    tags: ['v*']
+    tags: ['v*', '!v*-*']
   workflow_dispatch:
 
 permissions:

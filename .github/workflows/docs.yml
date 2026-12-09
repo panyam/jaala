@@ -1,14 +1,12 @@
 name: docs
 
-# Builds and checks the documentation site in docsite/ and publishes it to GitHub Pages. The repo's
-# Pages source must be "GitHub Actions" (Settings, Pages, Build and deployment).
+# Builds and checks the documentation site in docsite/ and publishes it to GitHub Pages, on each
+# published release. Prereleases skip it. The repo's Pages source must be "GitHub Actions" (Settings,
+# Pages, Build and deployment).
 
 on:
-  push:
-    branches: [main]
-  # The build and its checks run on every PR, since an engine change can change what an example
-  # answers once the docs run them (#106). Only main deploys.
-  pull_request:
+  release:
+    types: [published]
   workflow_dispatch:
 
 # Only deploy writes, so only it gets Pages' token (#459: Scorecard's Token-Permissions check).
@@ -17,6 +15,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,7 +35,6 @@ jobs:
 
   deploy:
     needs: build
-    if: github.event_name != 'pull_request'
     permissions:
       pages: write
       id-token: write

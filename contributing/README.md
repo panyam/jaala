@@ -21,7 +21,7 @@ engine (#41).
 `docsite/` is the documentation site (#104), an s3gen site in its own Go module so its dependencies
 never reach jaala's. `docsite/README.md` says how to add a page and an example; every example runs on the engine at build
 time and in `docsite`'s tests (`demo.Run`, #106), so an engine change that changes an answer the docs
-pin fails the docs workflow. `make -C docsite check` builds it and runs its tests, and `.github/workflows/docs.yml` runs that on every PR and deploys `main` to Pages. A change to a store interface or to how
+pin fails the docs workflow. `make -C docsite check` builds it and runs its tests, and `.github/workflows/docs.yml` runs that on each published release and deploys the result to Pages. A change to a store interface or to how
 the planner asks a store also updates `guide/stores.md` (what a host implements) and
 `architecture/stores.md` (what the engine asks, and when); one to `ns.Builtin` updates
 `guide/predicates.md`. `guide/host-options.md` is for the `Eval` options and sharing a base, not
