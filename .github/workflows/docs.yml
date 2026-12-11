@@ -11,6 +11,12 @@ on:
   workflow_dispatch:
 
 # Only deploy writes, so only it gets Pages' token (#459: Scorecard's Token-Permissions check).
+# Releases published close together run one at a time, in order: a newer one waits
+# for a running one, and replaces one still waiting.
+concurrency:
+  group: ${{ github.workflow }}-release
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
