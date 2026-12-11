@@ -1,3 +1,4 @@
+# local-ci: github-only. It builds the docs site on a published release and deploys it to GitHub Pages.
 name: docs
 
 # Builds and checks the documentation site in docsite/ and publishes it to GitHub Pages, on each
