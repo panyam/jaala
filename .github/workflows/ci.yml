@@ -13,205 +13,90 @@ concurrency:
 permissions:
   contents: read
 
+# Each job sets up tools and runs one `make ci-<group>` from scripts/ci.sh, named after the job.
+# `make ci` runs every group on a laptop (panyam/ci-actions local-ci), and `scripts/local-ci
+# check-workflows`, run by the test group, fails if a step here runs anything else. Jobs skip when
+# the repo's CI_MODE variable is local, except for a PR from a fork.
 jobs:
+  # gofmt, vet, race tests, the corpus at its default 300 seeds (#143), the wasm build, and the
+  # standard-library-only check, at the root.
   test:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./...
-      - name: test
-        run: go test -race -count=1 ./...
-      # The generated corpus skips under -race (#143): it evaluates one program at a time, and the
-      # detector made it nine times slower. Here it runs at its default 300 seeds, so its controls hold,
-      # and the step fails unless it ran rather than skipped.
-      - name: corpus
-        run: |
-          go test -count=1 ./datalog -run '^TestGeneratedProgramsAgree$' -v | tee corpus.log
-          grep -q '^--- PASS: TestGeneratedProgramsAgree ' corpus.log
-      # The engine runs in the browser for its first host, so it may import nothing that does not
-      # build for WebAssembly: no os, net or cgo.
-      - name: wasm build
-        run: GOOS=js GOARCH=wasm go build ./...
-      # Only the standard library. A dependency here becomes every host's dependency.
-      - name: standard library only
-        run: |
-          extra=$(go list -deps ./... | grep '\.' | grep -v '^github.com/panyam/jaala' | grep -v '^vendor/' || true)
-          if [ -n "$extra" ]; then echo "non-stdlib dependencies:"; echo "$extra"; exit 1; fi
+      - run: make ci-test
 
   # The plain-language front end is a module of its own, so no core package can import it. It stays
   # standard library and jaala only, and builds for the browser as the engine does.
   nl:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontends/nl
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: frontends/nl/go.mod
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./...
-      - name: test
-        run: go test -race -count=1 ./...
-      - name: wasm build
-        run: GOOS=js GOARCH=wasm go build ./...
-      - name: standard library and jaala only
-        run: |
-          extra=$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v '^github.com/panyam/jaala' || true)
-          if [ -n "$extra" ]; then echo "dependencies outside jaala:"; echo "$extra"; exit 1; fi
+      - run: make ci-nl
 
   # The local-model clients are a module of their own (#330), so the root's ./... doesn't reach them.
   # They may use the network, and send through chakra's providers, but nothing else outside jaala.
   nlmodels:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontends/nlmodels
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: frontends/nlmodels/go.mod
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./...
-      # memory/pilot_test.go is behind the eval_llm tag, so ./... skips it (#592). Vet compiles it and
-      # calls no model.
-      - name: vet eval_llm
-        run: go vet -tags eval_llm ./...
-      - name: test
-        run: go test -race -count=1 ./...
-      - name: wasm build
-        run: GOOS=js GOARCH=wasm go build ./...
-      - name: standard library, jaala and chakra only
-        run: |
-          deps() { go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' "$@" | grep -v '^github.com/panyam/jaala' | sort -u; }
-          # chakra's presets package (#528), its LongMemEval harness (memory, #415) and its connection
-          # router (route, #579) are chakra's too, though its root package imports none of them.
-          # So are think and chakratest, which left chakra's root package in v0.6.0.
-          extra=$(comm -23 <(deps ./...) <(deps github.com/panyam/chakra github.com/panyam/chakra/presets github.com/panyam/chakra/eval/longmemeval github.com/panyam/chakra/connection github.com/panyam/chakra/think github.com/panyam/chakra/chakratest))
-          if [ -n "$extra" ]; then echo "dependencies outside jaala and chakra:"; echo "$extra"; exit 1; fi
+      - run: make ci-nlmodels
 
   # The Cypher front end is a module of its own (#352), so no core package can import it and what it
   # comes to depend on reaches only its importers. It stays standard library and jaala only.
   cypher:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontends/cypher
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: frontends/cypher/go.mod
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./...
-      - name: test
-        run: go test -race -count=1 ./...
-      - name: wasm build
-        run: GOOS=js GOARCH=wasm go build ./...
-      - name: standard library and jaala only
-        run: |
-          extra=$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v '^github.com/panyam/jaala' || true)
-          if [ -n "$extra" ]; then echo "dependencies outside jaala:"; echo "$extra"; exit 1; fi
+      - run: make ci-cypher
 
   # stores/bolt is a module of its own (#411), so the Neo4j driver reaches only its importers, and
-  # the root's ./... doesn't reach it. Its tests run against both servers, which JAALA_BOLT_REQUIRE
-  # makes them fail rather than skip without.
+  # the root's ./... doesn't reach it. scripts/bolt-servers.sh starts a Neo4j and a Memgraph of the
+  # run's own in Docker, on free ports, and JAALA_BOLT_REQUIRE makes the tests fail rather than skip
+  # without them.
   bolt:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
-    services:
-      neo4j:
-        image: neo4j:5.26
-        env:
-          NEO4J_AUTH: none
-        ports:
-          - 7474:7474
-          - 7687:7687
-      memgraph:
-        image: memgraph/memgraph:3.6.0
-        ports:
-          - 7688:7687
-    defaults:
-      run:
-        working-directory: stores/bolt
-    env:
-      JAALA_BOLT_NEO4J: bolt://127.0.0.1:7687
-      JAALA_BOLT_MEMGRAPH: bolt://127.0.0.1:7688
-      JAALA_BOLT_REQUIRE: "1"
-      JAALA_BOLT_SEEDS: "300"
-      # The job's servers are its own, so the Cypher differential may clear them (#413).
-      JAALA_BOLT_EXCLUSIVE: "1"
-      JAALA_BOLT_CYPHER_SEEDS: "100"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: stores/bolt/go.mod
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./...
-      - name: wait for the servers
-        run: |
-          for _ in $(seq 1 120); do curl -fs http://127.0.0.1:7474 >/dev/null && break; sleep 1; done
-          for _ in $(seq 1 120); do (echo > /dev/tcp/127.0.0.1/7688) 2>/dev/null && break; sleep 1; done
-      - name: test
-        run: go test -race -count=1 -timeout 20m ./...
-      - name: wasm build
-        run: GOOS=js GOARCH=wasm go build ./...
-      - name: jaala and the Neo4j driver only
-        run: |
-          extra=$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' ./... | grep -v '^github.com/panyam/jaala' | grep -v '^github.com/neo4j/neo4j-go-driver/v5' || true)
-          if [ -n "$extra" ]; then echo "dependencies outside jaala and the driver:"; echo "$extra"; exit 1; fi
+      - run: make ci-bolt
 
   # The MCP server is a module of its own (#347), so mcpkit and its dependencies reach no host that
   # doesn't import it, and the root's ./... doesn't reach it.
   mcp:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontends/mcp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: frontends/mcp/go.mod
-      - name: gofmt
-        run: |
-          out=$(gofmt -l .)
-          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
-      - name: vet
-        run: go vet ./...
-      - name: test
-        run: go test -race -count=1 ./...
+      - run: make ci-mcp
 
   # staticcheck, gosec and gitleaks over every module jaala ships (#459). Each tool's version is pinned
   # in the Makefile and run through go run, so this runs what a laptop's `make audit` runs. govulncheck
   # is time-sensitive rather than change-sensitive, so it runs on a clock instead (vulncheck.yml).
   scan:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,34 +109,21 @@ jobs:
           # The root has no go.sum, so key the cache on the modules', which also keeps the tools'
           # own downloads: a cold proxy fetch of a scanner's dependencies turned main red once.
           cache-dependency-path: "**/go.sum"
-      - name: staticcheck
-        run: make lint
-      - name: gosec
-        run: make seccheck
-      - name: gitleaks
-        run: make secrets
+      - run: make ci-scan
 
-  # Naive against Soufflé on the generated corpus (#23). Soufflé is installed here only, from its
-  # release, so it never becomes a Go dependency. The test is test code and runs the souffle binary.
+  # Naive against Soufflé on the generated corpus (#23). scripts/setup-souffle.sh installs Soufflé 2.5
+  # from its release .deb, so it never becomes a Go dependency.
   souffle:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-24.04
+    env:
+      # scripts/setup-souffle.sh downloads the release with gh, which asks with the job's token: on
+      # 2026-11-09 GitHub timed out anonymous release downloads (504) while authenticated ones went
+      # through.
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: install Soufflé 2.5
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          deb=x86_64-ubuntu-2404-souffle-2.5-Linux.deb
-          # gh asks with the job's token: on 2026-11-09 GitHub timed out anonymous release downloads
-          # (504) while authenticated ones went through. curl with retries is the fallback.
-          gh release download 2.5 -R souffle-lang/souffle -p "$deb" ||
-            curl -fsSL --retry 5 --retry-all-errors -o "$deb" "https://github.com/souffle-lang/souffle/releases/download/2.5/$deb"
-          echo "6b86e554f6aa5abf8a8b55d8312ae37c0957c5bd6c9edeea89246db9406f645ec5e600b84fe6636b1c163da556f0da6c3d2dad46c1083413f2fcf4f95b9ac62c  $deb" | sha512sum -c -
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq "./$deb"
-          souffle --version
-      - name: Naive against Soufflé
-        run: JAALA_SOUFFLE=require JAALA_SOUFFLE_SEEDS=1000 go test -count=1 -timeout 30m ./datalog -run '^(TestSouffleAgreesWithNaive|TestSouffleCatchesAWrongTranslation|TestSouffleTranslation)$' -v
+      - run: make ci-souffle
