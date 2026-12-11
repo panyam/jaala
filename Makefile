@@ -10,13 +10,19 @@
 # =============================================================================
 
 CI_GROUPS := test nl nlmodels cypher bolt mcp scan souffle
-.PHONY: ci $(addprefix ci-,$(CI_GROUPS))
+.PHONY: ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush
 
 ci: ## Run every CI group, the same commands GitHub's ci workflow runs (bolt needs Docker)
 	@./scripts/ci.sh all
 
 $(addprefix ci-,$(CI_GROUPS)): ## Run one CI group (scripts/ci.sh)
 	@./scripts/ci.sh $(@:ci-%=%)
+
+hooks: ## Install local-ci's pre-push hook, which runs make prepush, or make ci when the repo's CI_MODE is local
+	@scripts/local-ci install-hook
+
+prepush: ## What the pre-push hook runs while CI runs on GitHub: gofmt over every module, and go vet at the root
+	@./scripts/prepush.sh
 
 setup: souffle llama
 
