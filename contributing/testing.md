@@ -19,9 +19,9 @@ and records the result as a git note on that commit (`refs/notes/selfcheck`, pus
 `make selfcheck-status` reads the notes: the last pass on `main`, a failure since with the `git bisect
 start` that brackets it, and whether a run is due, which is once five PRs have merged since the last
 pass (`EVERY`). CI checks every PR; selfcheck runs on that cadence rather than per PR. A build tag that hides files from `./...` (such as `eval_llm` on nlmodels' `TestPilot`) gets a `go vet -tags <tag> ./...` step in its module's CI job, or a rename upstream breaks it unseen (#592). Every Makefile recipe is a one-line call into `scripts/`
-(after mcpkit's): put a new target's shell there, never in the recipe. CI (`.github/workflows/ci.yml`) runs the set below, and a
-separate `souffle` job installs Soufflé 2.5's release `.deb` and compares 1000 seeds; all must pass.
-Its `scan` job runs `make lint seccheck secrets` (staticcheck, gosec, gitleaks over the history, #459,
+(after mcpkit's): put a new target's shell there, never in the recipe. CI (`make ci`, `scripts/ci.sh`, which each job in `.github/workflows/ci.yml` calls) runs the set below, and a
+separate `souffle` group installs Soufflé 2.5's release `.deb` and compares 1000 seeds; all must pass.
+Its `scan` group runs `make lint seccheck secrets` (staticcheck, gosec, gitleaks over the history, #459,
 after agni's), over the root and every module in `SUB_MODS_TO_TAG` through `scripts/scan.sh`, each
 tool pinned in the Makefile and run by `go run`. A gosec finding is fixed or annotated `// #nosec
 G<n> -- <why>` on its line (the corpus's seeded `math/rand` is, in `corpus.stream`), and a frozen file

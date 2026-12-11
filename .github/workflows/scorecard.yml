@@ -1,3 +1,4 @@
+# local-ci: github-only. Scorecard publishes its results with the workflow's OIDC token.
 name: scorecard
 
 # OpenSSF Scorecard, which rates the repository's security practices (branch protection, pinned

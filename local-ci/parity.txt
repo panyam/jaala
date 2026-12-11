@@ -1,0 +1,15 @@
+# old command -> where it went, or why it's gone
+# parity.sh leaves out lines with echo, so these checks are listed though scripts/ci.sh keeps them word for word.
+[ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi -> scripts/ci.sh gofmt_check, the same line, run by each group's gofmt step
+[ -n "$extra" ]; then echo "non-stdlib dependencies:"; echo "$extra"; exit 1; fi -> scripts/ci.sh stdlib_only, the same line, the test group's stdlib-only step
+[ -n "$extra" ]; then echo "dependencies outside jaala:"; echo "$extra"; exit 1; fi -> scripts/ci.sh jaala_only, the same line, the nl and cypher groups' jaala-only steps
+[ -n "$extra" ]; then echo "dependencies outside jaala and chakra:"; echo "$extra"; exit 1; fi -> scripts/ci.sh jaala_chakra_only, the same line, the nlmodels group's last step
+[ -n "$extra" ]; then echo "dependencies outside jaala and the driver:"; echo "$extra"; exit 1; fi -> scripts/ci.sh jaala_driver_only, the same line, the bolt group's last step
+go test -count=1 ./datalog -run '^TestGeneratedProgramsAgree$' -v | tee corpus.log -> scripts/ci.sh corpus, the same go test, teed to a temp file in place of corpus.log in the checkout
+grep -q '^--- PASS: TestGeneratedProgramsAgree ' corpus.log -> scripts/ci.sh corpus, the same grep over the temp file
+for _ in $(seq 1 120); do curl -fs http://127.0.0.1:7474 >/dev/null && break; sleep 1; done -> scripts/bolt-servers.sh, which starts Neo4j on a free port and waits up to 120s for its "Started." log line
+for _ in $(seq 1 120); do (echo > /dev/tcp/127.0.0.1/7688) 2>/dev/null && break; sleep 1; done -> scripts/bolt-servers.sh, which starts Memgraph on a free port and waits up to 120s for its "You are running Memgraph" log line
+deb=x86_64-ubuntu-2404-souffle-2.5-Linux.deb -> scripts/setup-souffle.sh, DEB=x86_64-ubuntu-2404-souffle-2.5-Linux.deb
+gh release download 2.5 -R souffle-lang/souffle -p "$deb" || -> scripts/setup-souffle.sh, the same download of "$DEB" into a temp dir
+curl -fsSL --retry 5 --retry-all-errors -o "$deb" "https://github.com/souffle-lang/souffle/releases/download/2.5/$deb" -> scripts/setup-souffle.sh, the same curl fallback into the temp dir
+sudo apt-get install -y -qq "./$deb" -> scripts/setup-souffle.sh, sudo apt-get install -y -qq "$tmp/$DEB" after the same sha512sum check

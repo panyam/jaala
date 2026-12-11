@@ -1,3 +1,4 @@
+# local-ci: github-only. It files an issue when a scheduled scan fails.
 name: vulncheck
 
 # Not on pull requests or pushes. govulncheck answers against an advisory database that moves on its

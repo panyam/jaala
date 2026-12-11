@@ -2,7 +2,27 @@
 # make. The engine itself needs nothing but Go; Soufflé (#23) and llama.cpp (#330) are only for
 # ./selfcheck.sh, and never a Go dependency.
 
-.PHONY: setup souffle llama selfcheck selfcheck-status exercise-graph-server servers-up servers-down lint vulncheck seccheck secrets audit tag tag-push bump-root
+.PHONY: setup souffle llama selfcheck selfcheck-status exercise-graph-server servers-up servers-down lint vulncheck seccheck secrets audit tag tag-push tag-next bump-root
+
+# =============================================================================
+# CI (panyam/ci-actions local-ci): each job in .github/workflows/ci.yml sets up tools and runs one
+# make ci-<group>, so GitHub and a laptop run the same commands
+# =============================================================================
+
+CI_GROUPS := test nl nlmodels cypher bolt mcp scan souffle
+.PHONY: ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush
+
+ci: ## Run every CI group, the same commands GitHub's ci workflow runs (bolt needs Docker)
+	@./scripts/ci.sh all
+
+$(addprefix ci-,$(CI_GROUPS)): ## Run one CI group (scripts/ci.sh)
+	@./scripts/ci.sh $(@:ci-%=%)
+
+hooks: ## Install local-ci's pre-push hook, which runs make prepush, or make ci when the repo's CI_MODE is local
+	@scripts/local-ci install-hook
+
+prepush: ## What the pre-push hook runs while CI runs on GitHub: gofmt over every module, and go vet at the root
+	@./scripts/prepush.sh
 
 setup: souffle llama
 
@@ -69,6 +89,12 @@ tag: ## Tag jaala and its sub-modules at HEAD, the notes from NOTES (make tag V=
 tag-push: ## Tag, push and publish the release (make tag-push V=v0.1.N NOTES=notes.txt)
 	@$(MAKE) tag V=$(V) NOTES=$(NOTES)
 	@V="$(V)" ./scripts/tag-push.sh
+
+# devci runs this after a green run on main, in a worktree detached at that commit. It tags
+# the next patch version without a GitHub release; `dagbump publish` makes the release later.
+# The flags are in dagbump's README, "Staged releases".
+tag-next:
+	go run github.com/panyam/devloop/cmd/dagbump@v0.8.6 release --next-patch --no-github-release --allow-lagging --branch $(LOCAL_CI_BRANCH)
 
 bump-root: ## Point the sub-modules at the version about to be tagged, before make tag-push (make bump-root V=v0.1.N)
 	@V="$(V)" ./scripts/bump-root.sh
