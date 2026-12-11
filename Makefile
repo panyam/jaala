@@ -4,6 +4,20 @@
 
 .PHONY: setup souffle llama selfcheck selfcheck-status exercise-graph-server servers-up servers-down lint vulncheck seccheck secrets audit tag tag-push bump-root
 
+# =============================================================================
+# CI (panyam/ci-actions local-ci): each job in .github/workflows/ci.yml sets up tools and runs one
+# make ci-<group>, so GitHub and a laptop run the same commands
+# =============================================================================
+
+CI_GROUPS := test nl nlmodels cypher bolt mcp scan souffle
+.PHONY: ci $(addprefix ci-,$(CI_GROUPS))
+
+ci: ## Run every CI group, the same commands GitHub's ci workflow runs (bolt needs Docker)
+	@./scripts/ci.sh all
+
+$(addprefix ci-,$(CI_GROUPS)): ## Run one CI group (scripts/ci.sh)
+	@./scripts/ci.sh $(@:ci-%=%)
+
 setup: souffle llama
 
 souffle: ## Install Soufflé 2.5, CI's version, for selfcheck's differential
