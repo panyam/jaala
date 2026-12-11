@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs Soufflé 2.5, the version CI's souffle job runs, for ./selfcheck.sh's differential (#23):
-# Homebrew's bottle on macOS, the release .deb (as in .github/workflows/ci.yml) on Debian or Ubuntu
+# Homebrew's bottle on macOS, the release .deb (CI's souffle group runs this script) on Debian or Ubuntu
 # x86_64. It is never a Go dependency.
 set -euo pipefail
 

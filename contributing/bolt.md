@@ -18,7 +18,7 @@
   isn't text, a second fact per node in a label's relation or per Props key, an unplaced argument and a
   reserved property (`id`, `_…`), and holds each fact once, as a change set does. Its tests need a
   server (`JAALA_BOLT_NEO4J`, `JAALA_BOLT_MEMGRAPH`, skipped without unless `JAALA_BOLT_REQUIRE`):
-  CI's `bolt` job runs both as service containers, the corpus at 300 seeds (`JAALA_BOLT_SEEDS`) through
+  CI's `bolt` group starts both in Docker on free ports through `scripts/bolt-servers.sh` (`EXCLUSIVE=1`), the corpus at 300 seeds (`JAALA_BOLT_SEEDS`) through
   `internal/corpus` against each seed's MemSource, values and, under `CanonicalCites`, citations and
   witnesses (a dropped edge id survived a values-only compare). `scripts/bolt-servers.sh` runs a command
   against the servers `STORES` names, using a URL, else the shared pair `make servers-up` starts

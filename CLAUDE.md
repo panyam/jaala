@@ -27,8 +27,13 @@ This file holds what every session needs. The detail lives in `contributing/`, o
 
 ## Commands
 
-CI (`.github/workflows/ci.yml`) runs this set at the root, and each module's job runs its own version
-of it inside the module. All of it must pass:
+`make ci` runs all of CI (`scripts/ci.sh`, panyam/ci-actions local-ci), and `make ci-<group>` runs
+one group (`test`, `nl`, `nlmodels`, `cypher`, `bolt`, `mcp`, `scan`, `souffle`). Each job in
+`.github/workflows/ci.yml` only sets up tools and calls its `make ci-<group>`, and
+`scripts/local-ci check-workflows` fails a step that runs anything else. A new CI command goes in
+`scripts/ci.sh`. `make hooks` installs the pre-push hook, which runs `make prepush`. The `bolt`
+group needs Docker. The `test` group runs this set at the root, and each module's group runs its own
+version of it inside the module. All of it must pass:
 
 ```sh
 gofmt -l .                      # must print nothing
