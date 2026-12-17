@@ -1,6 +1,7 @@
 // Package memory holds a long chat history as jaala versions, for chakra's LongMemEval harness
-// (#415). Each session is read into facts and events by nl's extraction and committed as the next
-// version, so a later statement replaces an earlier one while the earlier version still holds it.
+// (#415). Each session is committed as the next version, with a turn row for each message. By default
+// nl's extraction also reads it into facts and events, so a later statement replaces an earlier one
+// while the earlier version still holds it. IngestTurns skips the extraction and calls no model (#611).
 //
 // A Memory is a chakra longmemeval.SessionMemory, so chakra's MemoryArm grades an agent answering
 // with its tools. OneShotArm grades the other way: the translator writes one program for the question,
