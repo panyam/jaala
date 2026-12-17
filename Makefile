@@ -45,7 +45,7 @@ exercise-graph-server: ## The graph-server mission's exercise (#420) over the se
 	@STORES="$(STORES)" ./scripts/exercise-graph-server.sh
 
 exercise-memory: ## The text-memory mission's exercise (#437), paid: LongMemEval through three arms (make exercise-memory PRICE_IN=.. PRICE_OUT=.. SIZE=oracle PER_TYPE=2 ARMS=long,oneshot,agent)
-	@SIZE="$(SIZE)" PER_TYPE="$(PER_TYPE)" ARMS="$(ARMS)" PRICE_IN="$(PRICE_IN)" PRICE_OUT="$(PRICE_OUT)" PRICE_CACHED="$(PRICE_CACHED)" ./scripts/exercise-memory.sh
+	@SIZE="$(SIZE)" PER_TYPE="$(PER_TYPE)" ARMS="$(ARMS)" PRICE_IN="$(PRICE_IN)" PRICE_OUT="$(PRICE_OUT)" PRICE_CACHED="$(PRICE_CACHED)" EXTRACT_MODEL="$(EXTRACT_MODEL)" EXTRACT_PRICE_IN="$(EXTRACT_PRICE_IN)" EXTRACT_PRICE_OUT="$(EXTRACT_PRICE_OUT)" EXTRACT_PRICE_CACHED="$(EXTRACT_PRICE_CACHED)" ./scripts/exercise-memory.sh
 
 selfcheck-status: ## The last selfcheck pass on origin/main, any failure since, and whether a run is due (make selfcheck-status EVERY=5)
 	@EVERY="$(EVERY)" ./scripts/selfcheck-status.sh

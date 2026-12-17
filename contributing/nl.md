@@ -152,7 +152,7 @@
   and `cited` drops `session` and `unextracted` lines the model writes, since `Ingest` writes those rows (#563). A session refused on every try gets an `unextracted` row and keeps its text for `read_session`, so one session can't fail a question. A cut reply still fails it (#611). Extraction words an attribute freely, so the Pack's `Hint` answers an empty `fact` or `event` call with the held values sharing a word with its constant (`hint.go`), and its one `Example` matches an attribute with `str.contains`. The agent's `query` tool doesn't get the hint yet. `OneShotArm` runs `Ask` in setup and puts the cited rows
   in the instructions. Its text is the package's `Prompts`. `TestPilot` (tag `eval_llm`, opt-in) runs
   it, `MemoryArm` over a `Memory` and the long-context arm, graded by the benchmark's judge.
-  `make exercise-memory` runs it. `pilotFromEnv` reads its settings outside the tag, so CI tests
+  `make exercise-memory` runs it, and `EXTRACT_MODEL` with its own prices moves extraction to another model. `pilotFromEnv` reads its settings outside the tag, so CI tests
   them, and refuses a run without prices.
 - **Extract lists held keys and refuses a cut reply** (#563). With `ExtractOptions.Base` and
   `Pack.Keys`, `heldKeys` evaluates each keyed relation for its key values, in the answer's order and

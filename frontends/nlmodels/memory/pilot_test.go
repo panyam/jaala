@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	agent "github.com/panyam/chakra"
+	"github.com/panyam/chakra/connection"
 	"github.com/panyam/chakra/eval"
 	"github.com/panyam/chakra/eval/longmemeval"
 	"github.com/panyam/chakra/provider"
@@ -38,6 +39,9 @@ func TestPilot(t *testing.T) {
 		t.Fatal(err)
 	}
 	prices := eval.Prices{model: {Input: run.priceIn, CachedInput: run.priceCached, Output: run.priceOut}}
+	if run.extractModel != model {
+		prices[run.extractModel] = connection.Price{Input: run.extractIn, CachedInput: run.extractCached, Output: run.extractOut}
+	}
 	jp, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: judgeModel,
 		APIKey: os.Getenv("OPENAI_API_KEY")})
 	if err != nil {
@@ -45,7 +49,16 @@ func TestPilot(t *testing.T) {
 	}
 	// A reasoning model spends a plain role's MaxTokens on thinking and replies empty, so both roles reason.
 	role := translator.Role{Provider: p, Label: model, Reasoning: true}
-	cfg := Config{Extract: role, Ask: role}
+	extract := role
+	if run.extractModel != model {
+		xp, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: run.extractModel,
+			APIKey: os.Getenv("OPENAI_API_KEY")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		extract = translator.Role{Provider: xp, Label: run.extractModel, Reasoning: true}
+	}
+	cfg := Config{Extract: extract, Ask: role}
 	adapters := map[string]struct {
 		name    string
 		adapter longmemeval.DatasetAdapter
@@ -53,10 +66,10 @@ func TestPilot(t *testing.T) {
 		"long":    {"long context", longmemeval.DatasetAdapter{LongContext: true}},
 		"oneshot": {"jaala one shot", longmemeval.DatasetAdapter{Arm: OneShotArm(cfg)}},
 		"agent": {"jaala agent", longmemeval.DatasetAdapter{Arm: longmemeval.MemoryArm(func() (longmemeval.SessionMemory, error) {
-			return New(Config{Extract: role})
+			return New(Config{Extract: extract})
 		})}},
 	}
-	t.Logf("%s, %d per type, arms %v, judged by %s", run.path, run.perType, run.arms, judgeModel)
+	t.Logf("%s, %d per type, arms %v, extracted by %s, judged by %s", run.path, run.perType, run.arms, run.extractModel, judgeModel)
 	var arms []struct {
 		name    string
 		adapter longmemeval.DatasetAdapter

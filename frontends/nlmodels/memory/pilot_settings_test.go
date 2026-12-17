@@ -20,6 +20,11 @@ type pilotSettings struct {
 	priceIn, priceOut float64
 	// priceCached is the rate for cached prompt tokens, or nil to bill them at priceIn.
 	priceCached *float64
+	// extractModel reads the sessions into facts, model by default. When it differs, it has prices of
+	// its own, in the same shape as model's.
+	extractModel          string
+	extractIn, extractOut float64
+	extractCached         *float64
 }
 
 // pilotArms are the arms TestPilot can run: LongMemEval's long-context arm (1), jaala's one-shot arm
@@ -78,17 +83,25 @@ func pilotFromEnv(getenv func(string) string) (pilotSettings, error) {
 		s.arms = append(s.arms, a)
 	}
 
-	s.priceIn, _ = strconv.ParseFloat(getenv("JAALA_PILOT_PRICE_IN"), 64)
-	s.priceOut, _ = strconv.ParseFloat(getenv("JAALA_PILOT_PRICE_OUT"), 64)
-	if s.priceIn <= 0 || s.priceOut <= 0 {
-		errs = append(errs, fmt.Errorf("JAALA_PILOT_PRICE_IN and JAALA_PILOT_PRICE_OUT must give %s's dollars per million tokens in and out", s.model))
-	}
-	if v := getenv("JAALA_PILOT_PRICE_CACHED"); v != "" {
-		c, err := strconv.ParseFloat(v, 64)
-		if err != nil || c < 0 {
-			errs = append(errs, fmt.Errorf("JAALA_PILOT_PRICE_CACHED=%q is not a price", v))
+	prices := func(prefix, model string) (in, out float64, cached *float64) {
+		in, _ = strconv.ParseFloat(getenv(prefix+"_IN"), 64)
+		out, _ = strconv.ParseFloat(getenv(prefix+"_OUT"), 64)
+		if in <= 0 || out <= 0 {
+			errs = append(errs, fmt.Errorf("%s_IN and %s_OUT must give %s's dollars per million tokens in and out", prefix, prefix, model))
 		}
-		s.priceCached = &c
+		if v := getenv(prefix + "_CACHED"); v != "" {
+			c, err := strconv.ParseFloat(v, 64)
+			if err != nil || c < 0 {
+				errs = append(errs, fmt.Errorf("%s_CACHED=%q is not a price", prefix, v))
+			}
+			cached = &c
+		}
+		return in, out, cached
+	}
+	s.priceIn, s.priceOut, s.priceCached = prices("JAALA_PILOT_PRICE", s.model)
+	s.extractModel = or("JAALA_PILOT_EXTRACT_MODEL", s.model)
+	if s.extractModel != s.model {
+		s.extractIn, s.extractOut, s.extractCached = prices("JAALA_PILOT_EXTRACT_PRICE", s.extractModel)
 	}
 	return s, errors.Join(errs...)
 }
@@ -116,7 +129,7 @@ func TestThePilotDefaultsToOracleTwoPerTypeEveryArm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := pilotSettings{model: "gpt-5.5", judge: "gpt-4o-2024-08-06", perType: 2, concurrency: 4,
-		path: "/c/benchmarks/LongMemEval/data/longmemeval_oracle.json", arms: pilotArms, priceIn: 5, priceOut: 30}
+		path: "/c/benchmarks/LongMemEval/data/longmemeval_oracle.json", arms: pilotArms, priceIn: 5, priceOut: 30, extractModel: "gpt-5.5"}
 	if fmt.Sprint(s) != fmt.Sprint(want) {
 		t.Errorf("settings\n%+v\nwant\n%+v", s, want)
 	}
@@ -161,6 +174,8 @@ func TestThePilotRefusesWhatItCantRun(t *testing.T) {
 		"no cases":       {with(map[string]string{"JAALA_PILOT_PER_TYPE": "0"}), "JAALA_PILOT_PER_TYPE"},
 		"no concurrency": {with(map[string]string{"JAALA_PILOT_CONCURRENCY": "x"}), "JAALA_PILOT_CONCURRENCY"},
 		"bad cached":     {with(map[string]string{"JAALA_PILOT_PRICE_CACHED": "cheap"}), "JAALA_PILOT_PRICE_CACHED"},
+		"unpriced extractor": {with(map[string]string{"JAALA_PILOT_EXTRACT_MODEL": "small", "JAALA_PILOT_EXTRACT_PRICE_IN": "1"}),
+			"JAALA_PILOT_EXTRACT_PRICE_OUT must give small's"},
 	} {
 		_, err := pilotFromEnv(c.env)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
@@ -180,5 +195,23 @@ func TestThePilotTakesACachedRateOnlyWhenGiven(t *testing.T) {
 	// control: without it, cached tokens bill at the input rate
 	if s, _ := pilotFromEnv(with(nil)); s.priceCached != nil {
 		t.Errorf("cached rate %v with none given, want nil", *s.priceCached)
+	}
+}
+
+func TestThePilotPricesAnExtractionModelOfItsOwn(t *testing.T) {
+	s, err := pilotFromEnv(with(map[string]string{"JAALA_PILOT_EXTRACT_MODEL": "small",
+		"JAALA_PILOT_EXTRACT_PRICE_IN": "0.5", "JAALA_PILOT_EXTRACT_PRICE_OUT": "2", "JAALA_PILOT_EXTRACT_PRICE_CACHED": "0.05"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.extractModel != "small" || s.extractIn != 0.5 || s.extractOut != 2 || s.extractCached == nil || *s.extractCached != 0.05 {
+		t.Errorf("extraction %s at %v/%v/%v", s.extractModel, s.extractIn, s.extractOut, s.extractCached)
+	}
+	if s.priceIn != 5 || s.priceOut != 30 {
+		t.Errorf("the answering model's prices moved to %v/%v", s.priceIn, s.priceOut)
+	}
+	// control: naming the answering model again needs no second prices
+	if s, err := pilotFromEnv(with(map[string]string{"JAALA_PILOT_EXTRACT_MODEL": "gpt-5.5"})); err != nil || s.extractModel != "gpt-5.5" {
+		t.Errorf("the same model again: %s, %v", s.extractModel, err)
 	}
 }
