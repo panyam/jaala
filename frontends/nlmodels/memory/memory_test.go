@@ -128,18 +128,29 @@ func TestALaterSessionReplacesAFactAndTheEarlierVersionKeepsIt(t *testing.T) {
 	}
 }
 
-func TestIngestReportsUsageAndARefusedSessionCommitsNothing(t *testing.T) {
+// A session refused on every try commits its row and an unextracted row, and no facts, and
+// read_session still reads it. control: the accepted session below commits no unextracted row.
+func TestIngestReportsUsageAndARefusedSessionIsKeptUnextracted(t *testing.T) {
 	bad := `+ lives("user", "Boston") from "I live in Boston"`
 	m, err := New(Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {bad, bad, bad}}))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	spent, err := m.Ingest(bg, boston)
-	if err == nil {
-		t.Fatal("a session read only into an unknown relation was accepted")
+	if err != nil {
+		t.Fatalf("a refused session failed Ingest: %v", err)
 	}
-	if m.Version() != 0 {
-		t.Errorf("version %d after a refused session, want 0", m.Version())
+	if m.Version() != 1 {
+		t.Errorf("version %d after a refused session, want 1", m.Version())
+	}
+	if got := column(t, m, `unextracted(?s) => ?s`); fmt.Sprint(got) != "["+boston.ID+"]" {
+		t.Errorf("unextracted %v, want [%s]", got, boston.ID)
+	}
+	if got := column(t, m, `fact(?s, ?a, ?v) => ?v`); len(got) != 0 {
+		t.Errorf("a refused session committed facts %v", got)
+	}
+	if got := call(t, m.Tools(), "read_session", map[string]any{"id": boston.ID}); !strings.Contains(got, "I live in Boston") {
+		t.Errorf("read_session on a refused session: %q", got)
 	}
 	if spent["x"].InputTokens == 0 || spent["x"].OutputTokens == 0 {
 		t.Errorf("a refused session reported %v, want the tries' tokens under x", spent)
@@ -152,6 +163,9 @@ func TestIngestReportsUsageAndARefusedSessionCommitsNothing(t *testing.T) {
 	}
 	if len(spent) != 1 || spent["x"].OutputTokens == 0 {
 		t.Errorf("an accepted session reported %v, want tokens under x only", spent)
+	}
+	if got := column(t, good, `unextracted(?s) => ?s`); len(got) != 0 {
+		t.Errorf("control: an accepted session is unextracted %v", got)
 	}
 }
 
@@ -305,13 +319,17 @@ func TestALaterSessionIsShownTheKeysHeld(t *testing.T) {
 	}
 }
 
-// A session line the model writes is dropped, so each session keeps the one row Ingest writes, with
-// the session's full date.
+// A session or unextracted line the model writes is dropped, so each session keeps the one row Ingest
+// writes, with the session's full date, and an accepted session is never unextracted.
 func TestASessionLineTheModelWritesIsDropped(t *testing.T) {
 	m := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {`+ session("s1", "2023/05/20") from "Session s1, 2023/05/20"
++ unextracted("s1") from "Session s1"
 + fact("user", "lives in", "Boston") from "I live in Boston"`}}))}, boston)
 	if got := column(t, m, `session(?id, ?d) => ?d`); fmt.Sprint(got) != "["+boston.Date+"]" {
 		t.Errorf("session rows %v, want the one with %q", got, boston.Date)
+	}
+	if got := column(t, m, `unextracted(?s) => ?s`); len(got) != 0 {
+		t.Errorf("unextracted rows %v from the model's line, want none", got)
 	}
 }
 

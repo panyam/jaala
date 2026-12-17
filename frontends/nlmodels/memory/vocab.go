@@ -16,6 +16,9 @@ const (
 	RelFact = "fact"
 	// RelEvent holds what either speaker said happened, and when.
 	RelEvent = "event"
+	// RelUnextracted holds the id of each session whose extraction was refused on every try. The
+	// memory keeps its text, so read_session still reads it.
+	RelUnextracted = "unextracted"
 )
 
 // declare adds the memory's relations to src.
@@ -26,6 +29,8 @@ func declare(src *ns.TimedMemSource) {
 		Doc: `Something said in the session to be so, by the user or the assistant: "user", "assistant" for what the assistant said or recommended, or another subject; an attribute of it in a few lowercase words; and its value. A later statement about the same subject and attribute replaces the earlier one.`})
 	src.DeclareSchema(RelEvent, ns.Schema{Arity: 2, Labels: []string{"what", "date"},
 		Doc: `Something said in the session to have happened, in a few words, and the date it happened as YYYY/MM/DD, worked out from the session's date when the text says "yesterday" or "last week".`})
+	src.DeclareSchema(RelUnextracted, ns.Schema{Arity: 1, Labels: []string{"session"},
+		Doc: "A session the memory holds no facts from, because its extraction was refused. Read its text with read_session. The memory writes these itself."})
 }
 
 // vocabulary is the memory's relations over src, with jaala's language and its standard library.
