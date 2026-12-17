@@ -50,7 +50,7 @@ type Extraction struct {
 // A Fact is one line of an accepted draft: a fact the text adds (Add) or says no longer holds, its
 // values as the engine reads a query's constants, text unescaped as Span's words are (a backslash
 // keeps the next character, so "say \"hi\"" is say "hi", #444), and the words of the text that state it, Span as
-// quoted and Start and End its byte offsets in the text, -1 when the line quoted none. Replaced are the
+// quoted and Start and End the byte offsets of the words the text has, -1 when the line quoted none. Replaced are the
 // facts it replaced through Pack.Keys, from the Base or from an earlier line, which the change set
 // removes.
 type Fact struct {
@@ -532,17 +532,36 @@ func readLine(text, line string, v *ns.Vocabulary) (Fact, *lineError) {
 		return refuse(-1, KindParse, fmt.Errorf(`after the fact only from "the text's words" may follow, not %q`, tail))
 	}
 	quoted := strings.TrimSpace(strings.TrimPrefix(tail, "from "))
+	if strings.HasPrefix(quoted, `"`) && (len(quoted) < 2 || quoted[len(quoted)-1] != '"') {
+		return refuse(-1, KindParse, fmt.Errorf(`the quote %s never closes: a quote ends on its own line, so quote one line of the text`, quoted))
+	}
 	if len(quoted) < 2 || quoted[0] != '"' || quoted[len(quoted)-1] != '"' {
 		return refuse(-1, KindParse, fmt.Errorf(`the text's words after from are "quoted", not %s`, quoted))
 	}
 	f.Span = quoted[1 : len(quoted)-1]
 	words := unescape(f.Span)
-	i := strings.Index(text, words)
+	i, n := spanIn(text, f.Span, words)
 	if words == "" || i < 0 {
 		return refuse(-1, KindSpan, fmt.Errorf("the text doesn't say %q: quote its words exactly as they appear", words))
 	}
-	f.Start, f.End = i, i+len(words)
+	f.Start, f.End = i, i+n
 	return f, nil
+}
+
+// spanIn is where text states a quote, and how many bytes long: the unescaped words, else the
+// quote as written, since a text such as markdown can hold a backslash the model copied (`\*`),
+// else either without the period, comma, colon or semicolon a model adds at the end. It is -1 when
+// none of them is in the text.
+func spanIn(text, raw, words string) (int, int) {
+	for _, w := range []string{words, raw, strings.TrimRight(words, ".,;:"), strings.TrimRight(raw, ".,;:")} {
+		if w == "" {
+			continue
+		}
+		if i := strings.Index(text, w); i >= 0 {
+			return i, len(w)
+		}
+	}
+	return -1, 0
 }
 
 // factEnd is the index just past the parenthesis closing the fact s starts with, outside quoted
