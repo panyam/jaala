@@ -20,6 +20,10 @@ from host sessions. A host that needs something jaala lacks files a jaala issue 
 around it, and a release that breaks hosts gets an upgrade note on the issue they filed, with the
 exact lines each must change (as #7's v0.1.6 comment did for `Modes`).
 
+A go.mod's `go` line sets the Go a host needs to import jaala. A Go patch release for an advisory
+goes in the `toolchain` line instead, so jaala builds and scans on it and hosts keep their floor
+(#607). Raising `go` gets an upgrade note.
+
 To see what a change does to a host before writing its upgrade note, run the host's own suite
 against `main` and against the branch through a scratch `go.work` (`use` the host checkout and a
 jaala worktree), and diff the failures: a failure in both is the host's or its environment's, one in

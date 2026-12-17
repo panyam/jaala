@@ -5,20 +5,16 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 
 ## At a glance
 
-- No open branches or PRs here. `main` is v0.1.106: #564 to #578 (the loop after a refused draft:
-  #566, #568, #570, #576; the Scorer #577; per-tag cost and `RouteFor` #578; the memory's held keys
-  #565; another session's `Candidate.Note` #575). Go 1.27.4's upgrade note went out with v0.1.104.
-- Mission #322 (`mission_agent_frontend`) is 56/57; only #547 (`waiting`) is open. Declaire's
-  `14b` and `14b:loop` arms stay at 2/15 through four loop PRs (logs on #322). Next is Declaire's:
-  a `local-then-frontier` arm with a scope Scorer (declaire#300), and `RouteFor` live (#574's arm).
-  Declaire's Grounder fixes for x06 and x09 are declaire#389.
-- Mission #437 (`mission_text_memory`) is 4/5. #415 is next: arm 4 (`MemoryArm`, `read_session`)
-  and an S-size run (paid calls; `TestPilot` as #561's "Try it" says). chakra#343 is still open.
+- No open branches or PRs here. `main` is v0.1.116 plus #608 (vulncheck action v0.6.2) and #609
+  (Go 1.27.5 as each module's `toolchain`, x/net v0.64.0; closed #607). Tag a release to see
+  vulncheck green on a tag; the weekly run sees it Monday.
+- Mission #322 (`mission_agent_frontend`) is 58/59; only #547 (`waiting` on declaire#300's step 3)
+  is open. Next is Declaire's: a `local-then-frontier` arm with a scope Scorer (declaire#300).
+- Mission #437 (`mission_text_memory`) is 5/6. #415 is next: arm 4 (`MemoryArm`, `read_session`)
+  and an S-size run (paid calls; `TestPilot` as #561's "Try it" says).
 - #573 (a ladder of N tiers) is `waiting` for a third model that earns a rung.
-- Selfcheck: passed on 45b131a (2026-11-25). Check `make selfcheck-status` before the next merge.
-- chakra is at v0.7.0 in `nlmodels` and `docsite` (PR 601, unreleased here). 4 PRs have merged since the last
-  selfcheck, so `make selfcheck-status` will say one is due after the next merge.
-- This run: merged PR 601 (chakra v0.7.0 and its renames); no threads left.
+- Selfcheck is due: last pass 2026-11-30 on go1.27.4, 10 PRs merged since. Run `make selfcheck`.
+- This run: merged PR 609 for #607; no threads left.
 
 ## Across threads
 
