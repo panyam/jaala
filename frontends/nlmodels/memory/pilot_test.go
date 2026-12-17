@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,35 +17,27 @@ import (
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
 )
 
-// TestPilot is #415's pilot: LongMemEval's long-context arm against jaala's one-shot arm, on the same
-// model, graded by the benchmark's own judge. It costs money, so it runs only when asked, never in CI:
-//
-//	LONGMEMEVAL_DATA_PATH=.../longmemeval_oracle.json JAALA_PILOT=1 \
-//	  go test -tags eval_llm ./memory -run Pilot -v -timeout 60m
-//
-// The key comes from OPENAI_API_KEY. JAALA_PILOT_MODEL picks the model (gpt-5.5), JAALA_PILOT_PER_TYPE
-// how many questions of each of the six question types (2), the first in the file, and JAALA_PILOT_PRICE_IN and _OUT its dollars per million tokens, for cost
-// per correct answer. JAALA_PILOT_JUDGE is the grading model, upstream's gpt-4o-2024-08-06 by default,
-// whatever model answers, as chakra's DatasetAdapter.Judge. It reports and never gates: the numbers go
-// on #437.
+// TestPilot is #415's pilot: LongMemEval's long-context arm (1), jaala's one-shot arm (3) and chakra's
+// MemoryArm over a jaala Memory (4), on the same model, graded by the benchmark's own judge. It costs
+// money, so it runs only when asked, never in CI. `make exercise-memory` runs it; pilotFromEnv lists
+// the settings. The key comes from OPENAI_API_KEY, and JAALA_PILOT=1 turns it on. The judge is
+// upstream's gpt-4o-2024-08-06 by default, whatever model answers, as chakra's DatasetAdapter.Judge.
+// It reports and never gates: the numbers go on #437.
 func TestPilot(t *testing.T) {
-	if os.Getenv("JAALA_PILOT") == "" || os.Getenv("OPENAI_API_KEY") == "" || os.Getenv(longmemeval.DataPathEnv) == "" {
-		t.Skip("JAALA_PILOT, OPENAI_API_KEY or " + longmemeval.DataPathEnv + " is not set")
+	if os.Getenv("JAALA_PILOT") == "" || os.Getenv("OPENAI_API_KEY") == "" {
+		t.Skip("JAALA_PILOT or OPENAI_API_KEY is not set")
 	}
-	model := envOr("JAALA_PILOT_MODEL", "gpt-5.5")
-	perType, _ := strconv.Atoi(envOr("JAALA_PILOT_PER_TYPE", "2"))
+	run, err := pilotFromEnv(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, judgeModel := run.model, run.judge
 	p, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: model,
 		APIKey: os.Getenv("OPENAI_API_KEY")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var prices eval.Prices
-	in, _ := strconv.ParseFloat(os.Getenv("JAALA_PILOT_PRICE_IN"), 64)
-	out, _ := strconv.ParseFloat(os.Getenv("JAALA_PILOT_PRICE_OUT"), 64)
-	if in > 0 || out > 0 {
-		prices = eval.Prices{model: {Input: in, Output: out}}
-	}
-	judgeModel := envOr("JAALA_PILOT_JUDGE", "gpt-4o-2024-08-06")
+	prices := eval.Prices{model: {Input: run.priceIn, Output: run.priceOut}}
 	jp, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: judgeModel,
 		APIKey: os.Getenv("OPENAI_API_KEY")})
 	if err != nil {
@@ -55,16 +46,29 @@ func TestPilot(t *testing.T) {
 	// A reasoning model spends a plain role's MaxTokens on thinking and replies empty, so both roles reason.
 	role := translator.Role{Provider: p, Label: model, Reasoning: true}
 	cfg := Config{Extract: role, Ask: role}
-	arms := []struct {
+	adapters := map[string]struct {
 		name    string
 		adapter longmemeval.DatasetAdapter
 	}{
-		{"long context", longmemeval.DatasetAdapter{LongContext: true, OfficialJudge: true, Judge: jp}},
-		{"jaala one shot", longmemeval.DatasetAdapter{Arm: OneShotArm(cfg), OfficialJudge: true, Judge: jp}},
+		"long":    {"long context", longmemeval.DatasetAdapter{LongContext: true}},
+		"oneshot": {"jaala one shot", longmemeval.DatasetAdapter{Arm: OneShotArm(cfg)}},
+		"agent": {"jaala agent", longmemeval.DatasetAdapter{Arm: longmemeval.MemoryArm(func() (longmemeval.SessionMemory, error) {
+			return New(Config{Extract: role})
+		})}},
+	}
+	t.Logf("%s, %d per type, arms %v, judged by %s", run.path, run.perType, run.arms, judgeModel)
+	var arms []struct {
+		name    string
+		adapter longmemeval.DatasetAdapter
+	}
+	for _, a := range run.arms {
+		arm := adapters[a]
+		arm.adapter.Path, arm.adapter.OfficialJudge, arm.adapter.Judge = run.path, true, jp
+		arms = append(arms, arm)
 	}
 	for _, arm := range arms {
-		suite := perTypeSuite(t, agent.RunnerConfig{Provider: p}, arm.adapter, perType)
-		suite.ModelName, suite.Prices = model, prices
+		suite := perTypeSuite(t, agent.RunnerConfig{Provider: p}, arm.adapter, run.perType)
+		suite.ModelName, suite.Prices, suite.Concurrency = model, prices, run.concurrency
 		rep := suite.Run(context.Background())
 		t.Logf("== %s on %s, judged by %s: %d/%d\n%s", arm.name, model, judgeModel, rep.Passed, rep.Total, byAbility(rep))
 		setup, turns := tokens(rep)
@@ -147,11 +151,4 @@ func byAbility(rep eval.SuiteReport) string {
 		fmt.Fprintf(&b, "  %-28s %d/%d\n", n, pass[n], total[n])
 	}
 	return b.String()
-}
-
-func envOr(name, fallback string) string {
-	if v := os.Getenv(name); v != "" {
-		return v
-	}
-	return fallback
 }
