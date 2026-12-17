@@ -67,6 +67,7 @@ func New(cfg Config) (*Memory, error) {
 	}
 	m := &Memory{src: src, v: v, base: b, pack: Pack(), tries: cfg.MaxTries,
 		prompts: cfg.Prompts.withDefaults(), sessions: map[string]string{}}
+	m.pack.Hint = m.hint
 	if m.extract, err = translator.New(v, m.pack, translator.Config{Model: cfg.Extract, Base: b}); err != nil {
 		return nil, fmt.Errorf("memory: extract: %w", err)
 	}

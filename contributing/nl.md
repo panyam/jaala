@@ -149,7 +149,7 @@
   `text:start-end` citations into the session id and the quoted words, since a row read across
   sessions has to say which one. Its tools (`query`, `read_session`) call no model, so chakra's
   `MemoryArm` counts all of the agent's spend. `fact` and `event` hold both speakers' statements,
-  and `cited` drops `session` and `unextracted` lines the model writes, since `Ingest` writes those rows (#563). A session refused on every try gets an `unextracted` row and keeps its text for `read_session`, so one session can't fail a question. A cut reply still fails it (#611). `OneShotArm` runs `Ask` in setup and puts the cited rows
+  and `cited` drops `session` and `unextracted` lines the model writes, since `Ingest` writes those rows (#563). A session refused on every try gets an `unextracted` row and keeps its text for `read_session`, so one session can't fail a question. A cut reply still fails it (#611). Extraction words an attribute freely, so the Pack's `Hint` answers an empty `fact` or `event` call with the held values sharing a word with its constant (`hint.go`), and its one `Example` matches an attribute with `str.contains`. The agent's `query` tool doesn't get the hint yet. `OneShotArm` runs `Ask` in setup and puts the cited rows
   in the instructions. Its text is the package's `Prompts`. `TestPilot` (tag `eval_llm`, opt-in) runs
   it, `MemoryArm` over a `Memory` and the long-context arm, graded by the benchmark's judge.
   `make exercise-memory` runs it. `pilotFromEnv` reads its settings outside the tag, so CI tests

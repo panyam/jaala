@@ -50,11 +50,16 @@ func vocabulary(src *ns.TimedMemSource) (*ns.Vocabulary, error) {
 }
 
 // Pack is the memory's domain for nl: what the data is about, the keys that make a later fact replace
-// an earlier one, and an example of a session read into facts and events.
+// an earlier one, an example of a session read into facts and events, and a question matching an
+// attribute by its words, since extraction words attributes freely (#611). New sets its Hint.
 func Pack() *nl.Pack {
 	return &nl.Pack{
 		About: "What a user and an assistant said across dated chat sessions: facts about the user and their world, what the assistant told or recommended, and events with the dates they happened.",
 		Keys:  map[string][]int{RelFact: {0, 1}},
+		Examples: []nl.Example{{
+			Question: "What breed is my dog?",
+			Program:  `fact("user", ?attribute, ?breed), str.contains(?attribute, "dog"), str.contains(?attribute, "breed") => ?attribute, ?breed`,
+		}},
 		ExtractExamples: []nl.ExtractExample{{
 			Text: "Session s1, 2023/05/20 (Sat) 10:02\nuser: I just moved to Denver, and I adopted a beagle yesterday.\nassistant: Congratulations on the new dog! I'd recommend Wag Street Park for walks.",
 			Lines: `+ fact("user", "lives in", "Denver") from "I just moved to Denver"
