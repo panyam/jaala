@@ -387,22 +387,67 @@ func TestAnEmptyAnswerListsTheHeldAttributesSharingAWord(t *testing.T) {
 	}
 }
 
-// The pack's example programs check against the memory's vocabulary and answer over it. control: the
-// beagle the example asks about comes back.
+// Each mode's pack examples check against that mode's vocabulary and answer over it. control: the
+// beagle each example asks about comes back, and the turns pack has no example over facts.
 func TestThePacksExamplesCheckAndAnswer(t *testing.T) {
-	m := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {`+ fact("user", "dog breed", "beagle") from "I just adopted a beagle"`}}))}, boston)
-	for _, ex := range Pack().Examples {
-		q, err := datalog.Parse(ex.Program)
-		if err != nil {
-			t.Fatalf("%s: %v", ex.Question, err)
+	x := role(scripted("x", map[string][]string{"I live in Boston": {`+ fact("user", "dog breed", "beagle") from "I just adopted a beagle"`}}))
+	for _, m := range []*Memory{ingested(t, Config{Extract: x}, boston), ingested(t, Config{Ingest: IngestTurns}, boston)} {
+		if len(m.pack.Examples) == 0 {
+			t.Fatal("a pack without examples")
 		}
-		if err := datalog.Validate(q, m.v); err != nil {
-			t.Errorf("%s: %v", ex.Question, err)
+		for _, ex := range m.pack.Examples {
+			q, err := datalog.Parse(ex.Program)
+			if err != nil {
+				t.Fatalf("%s: %v", ex.Question, err)
+			}
+			if err := datalog.Validate(q, m.v); err != nil {
+				t.Errorf("%s: %v", ex.Question, err)
+			}
+			a, err := m.run(bg, q, ex.Program)
+			if err != nil || len(a.Rows) != 1 || !strings.Contains(a.Rows[0][1], "beagle") {
+				t.Errorf("%s answered %+v, %v", ex.Question, a, err)
+			}
 		}
-		a, err := m.run(bg, q, ex.Program)
-		if err != nil || len(a.Rows) != 1 || a.Rows[0][1] != "beagle" {
-			t.Errorf("%s answered %+v, %v", ex.Question, a, err)
+	}
+}
+
+// Under IngestTurns, Ingest asks no model and reports no usage, and the memory holds each session and
+// its turns but no extracted relations. control: the same model under IngestFacts is asked once per
+// session.
+func TestTurnsIngestAsksNoModel(t *testing.T) {
+	x := scripted("x", readsBoth)
+	m, err := New(Config{Ingest: IngestTurns, Extract: role(x)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []longmemeval.Session{boston, denver} {
+		spent, err := m.Ingest(bg, s)
+		if err != nil || spent != nil {
+			t.Errorf("session %s: %v, %v, want no usage and no error", s.ID, spent, err)
 		}
+	}
+	if len(x.prompts()) != 0 {
+		t.Errorf("turns ingest asked the model %d times", len(x.prompts()))
+	}
+	if got := column(t, m, `turn(?s, ?i, ?r, ?text) => ?text`); len(got) != 3 {
+		t.Errorf("turn rows for %v, want three", got)
+	}
+	if m.Version() != 2 {
+		t.Errorf("version %d, want 2", m.Version())
+	}
+	q, err := datalog.Parse(`fact(?s, ?a, ?v) => ?v`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := datalog.Validate(q, m.v); err == nil {
+		t.Error("a turns memory declares fact")
+	}
+	if _, err := New(Config{Ingest: "everything"}); err == nil {
+		t.Error("an unknown ingest mode was accepted")
+	}
+	ingested(t, Config{Ingest: IngestFacts, Extract: role(x)}, boston, denver)
+	if len(x.prompts()) != 2 {
+		t.Errorf("control: facts ingest asked the model %d times, want 2", len(x.prompts()))
 	}
 }
 

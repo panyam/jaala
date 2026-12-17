@@ -21,10 +21,23 @@ import (
 	"github.com/panyam/jaala/ns"
 )
 
+// What Ingest does with a session, for Config.Ingest.
+const (
+	// IngestFacts has the Extract model read each session into facts and events, beside its turns.
+	IngestFacts = "facts"
+	// IngestTurns keeps each session's turns and calls no model, so ingesting costs nothing and a
+	// question's program matches the messages' words (#611). The memory then has no fact, event or
+	// unextracted relation.
+	IngestTurns = "turns"
+)
+
 // Config says which models a Memory asks.
 type Config struct {
-	// Extract reads each session into facts. Its Provider is required. Its Label names the model in
-	// the usage a Memory reports, so set it to the model's name for chakra's Suite.Prices to price it.
+	// Ingest is IngestFacts or IngestTurns; "" is IngestFacts.
+	Ingest string
+	// Extract reads each session into facts, and is required under IngestFacts. Its Label names the
+	// model in the usage a Memory reports, so set it to the model's name for chakra's Suite.Prices to
+	// price it.
 	Extract translator.Role
 	// Ask writes a program for a question, for Memory.Ask and OneShotArm. Leave its Provider nil for a
 	// memory only an agent's tools read.
@@ -56,8 +69,12 @@ var _ longmemeval.SessionMemory = (*Memory)(nil)
 
 // New builds an empty Memory.
 func New(cfg Config) (*Memory, error) {
+	extracted := cfg.Ingest == "" || cfg.Ingest == IngestFacts
+	if !extracted && cfg.Ingest != IngestTurns {
+		return nil, fmt.Errorf("memory: Config.Ingest %q is neither %q nor %q", cfg.Ingest, IngestFacts, IngestTurns)
+	}
 	src := ns.NewTimedMemSource(ns.Span(0, 1))
-	v, err := vocabulary(src)
+	v, err := vocabulary(src, extracted)
 	if err != nil {
 		return nil, fmt.Errorf("memory: %w", err)
 	}
@@ -67,9 +84,14 @@ func New(cfg Config) (*Memory, error) {
 	}
 	m := &Memory{src: src, v: v, base: b, pack: Pack(), tries: cfg.MaxTries,
 		prompts: cfg.Prompts.withDefaults(), sessions: map[string]string{}}
+	if !extracted {
+		m.pack = turnsPack()
+	}
 	m.pack.Hint = m.hint
-	if m.extract, err = translator.New(v, m.pack, translator.Config{Model: cfg.Extract, Base: b}); err != nil {
-		return nil, fmt.Errorf("memory: extract: %w", err)
+	if extracted {
+		if m.extract, err = translator.New(v, m.pack, translator.Config{Model: cfg.Extract, Base: b}); err != nil {
+			return nil, fmt.Errorf("memory: extract: %w", err)
+		}
 	}
 	if cfg.Ask.Provider != nil {
 		if m.ask, err = translator.New(v, m.pack, translator.Config{Model: cfg.Ask, Base: b}); err != nil {
@@ -79,16 +101,20 @@ func New(cfg Config) (*Memory, error) {
 	return m, nil
 }
 
-// Ingest reads one session into facts and events and commits them, with the session's own row and a
-// turn row for each message, as the next version. It reports the extraction's tokens by model label, also when it fails. A session
+// Ingest commits a session as the next version: its own row, a turn row for each message, and under
+// IngestFacts the facts and events the Extract model reads from it. Under IngestTurns it calls no
+// model and reports no usage. It reports the extraction's tokens by model label, also when it fails. A session
 // whose extraction is refused on every try commits its row and an unextracted row, and keeps its text
 // for read_session, so one session can't fail a whole question. A session cut at the token cap (#563),
 // or a model's error, commits nothing, and the error says why.
 func (m *Memory) Ingest(ctx context.Context, s longmemeval.Session) (map[string]agent.Usage, error) {
 	text := sessionText(s)
+	var c ns.Changes
+	if m.extract == nil {
+		return nil, m.commit(c, s, text)
+	}
 	x, tr, err := m.extract.Extract(ctx, text, nl.ExtractOptions{Base: m.base, Pack: m.pack, MaxTries: m.tries})
 	spent := usageOf(tr)
-	var c ns.Changes
 	switch {
 	case errors.Is(err, nl.ErrNoFacts) && !errors.Is(err, nl.ErrTruncated):
 		c.Add(RelUnextracted, ns.Tuple{Vals: []ns.Value{ns.S(s.ID)}, Cites: []string{"session:" + s.ID}})
@@ -97,14 +123,20 @@ func (m *Memory) Ingest(ctx context.Context, s longmemeval.Session) (map[string]
 	default:
 		c = cited(x.Changes, s.ID, text)
 	}
+	return spent, m.commit(c, s, text)
+}
+
+// commit adds s's own row and its turns to c, commits it as the next version, and keeps s's text for
+// read_session.
+func (m *Memory) commit(c ns.Changes, s longmemeval.Session, text string) error {
 	c.Add(RelSession, ns.Tuple{Vals: []ns.Value{ns.S(s.ID), ns.S(s.Date)}, Cites: []string{"session:" + s.ID}})
 	addTurns(&c, s)
 	if err := m.src.Commit(c, m.at, m.at+1); err != nil {
-		return spent, fmt.Errorf("memory: session %s: %w", s.ID, err)
+		return fmt.Errorf("memory: session %s: %w", s.ID, err)
 	}
 	m.at++
 	m.sessions[s.ID] = text
-	return spent, nil
+	return nil
 }
 
 // Version is the latest version: how many sessions were ingested.
