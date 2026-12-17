@@ -27,7 +27,8 @@ import (
 // The key comes from OPENAI_API_KEY. JAALA_PILOT_MODEL picks the model (gpt-5.5), JAALA_PILOT_PER_TYPE
 // how many questions of each of the six question types (2), the first in the file, and JAALA_PILOT_PRICE_IN and _OUT its dollars per million tokens, for cost
 // per correct answer. JAALA_PILOT_JUDGE is the grading model, upstream's gpt-4o-2024-08-06 by default,
-// whatever model answers (see judge). It reports and never gates: the numbers go on #437.
+// whatever model answers, as chakra's DatasetAdapter.Judge. It reports and never gates: the numbers go
+// on #437.
 func TestPilot(t *testing.T) {
 	if os.Getenv("JAALA_PILOT") == "" || os.Getenv("OPENAI_API_KEY") == "" || os.Getenv(longmemeval.DataPathEnv) == "" {
 		t.Skip("JAALA_PILOT, OPENAI_API_KEY or " + longmemeval.DataPathEnv + " is not set")
@@ -58,12 +59,11 @@ func TestPilot(t *testing.T) {
 		name    string
 		adapter longmemeval.DatasetAdapter
 	}{
-		{"long context", longmemeval.DatasetAdapter{LongContext: true, OfficialJudge: true}},
-		{"jaala one shot", longmemeval.DatasetAdapter{Arm: OneShotArm(cfg), OfficialJudge: true}},
+		{"long context", longmemeval.DatasetAdapter{LongContext: true, OfficialJudge: true, Judge: jp}},
+		{"jaala one shot", longmemeval.DatasetAdapter{Arm: OneShotArm(cfg), OfficialJudge: true, Judge: jp}},
 	}
 	for _, arm := range arms {
 		suite := perTypeSuite(t, agent.RunnerConfig{Provider: p}, arm.adapter, perType)
-		judgedBy(suite, judge{jp})
 		suite.ModelName, suite.Prices = model, prices
 		rep := suite.Run(context.Background())
 		t.Logf("== %s on %s, judged by %s: %d/%d\n%s", arm.name, model, judgeModel, rep.Passed, rep.Total, byAbility(rep))
@@ -80,25 +80,6 @@ func TestPilot(t *testing.T) {
 				}
 				t.Logf("  failed %s: %s %s", c.Case, c.RunErr, strings.Join(why, "; "))
 			}
-		}
-	}
-}
-
-// judge is the grading model with its output cap raised to 16 tokens, the least OpenAI's Responses API
-// takes. chakra's official scorer asks for 10, which the API refuses, and it grades with the suite's
-// own provider, so judgedBy hands each case's scorers this one instead.
-type judge struct{ agent.Provider }
-
-func (j judge) Generate(ctx context.Context, req agent.ProviderRequest) (*agent.ProviderResponse, error) {
-	req.MaxTokens = max(req.MaxTokens, 16)
-	return j.Provider.Generate(ctx, req)
-}
-
-// judgedBy has every case of s graded with p, whatever provider the suite answers with.
-func judgedBy(s eval.Suite, p agent.Provider) {
-	for i := range s.Cases {
-		if score := s.Cases[i].Scorers; score != nil {
-			s.Cases[i].Scorers = func(agent.Provider) []eval.Scorer { return score(p) }
 		}
 	}
 }
