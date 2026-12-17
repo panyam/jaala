@@ -189,8 +189,8 @@ func (m *Memory) Ask(ctx context.Context, question string) (Answer, map[string]a
 }
 
 // run evaluates q over the latest version.
-func (m *Memory) run(ctx context.Context, q datalog.Query, text string) (Answer, error) {
-	tab, err := datalog.SemiNaive{}.EvalTable(ctx, q, m.base)
+func (m *Memory) run(ctx context.Context, q datalog.Query, text string, opts ...datalog.Option) (Answer, error) {
+	tab, err := datalog.SemiNaive{}.EvalTable(ctx, q, m.base, opts...)
 	if err != nil {
 		return Answer{}, err
 	}
@@ -210,7 +210,8 @@ func (m *Memory) run(ctx context.Context, q datalog.Query, text string) (Answer,
 }
 
 // Tools are what an agent answers with: query runs a program it writes over the latest version, and
-// read_session gives a session's text, for what the facts left out. Neither calls a model, so the
+// read_session gives a session's text, for what the facts left out. A query that answers no rows
+// says where it lost its last binding, with the Pack's Hint, as the translator's retries do (#611). Neither calls a model, so the
 // agent's own usage is the whole cost of answering.
 func (m *Memory) Tools() agent.ToolSource {
 	src := agent.NewFuncSource()
@@ -231,11 +232,12 @@ func (m *Memory) Tools() agent.ToolSource {
 		if err != nil {
 			return nl.Explain(in.Program, err), nil
 		}
-		a, err := m.run(ctx, q, in.Program)
+		var r datalog.Report
+		a, err := m.run(ctx, q, in.Program, datalog.Explain(&r))
 		if err != nil {
 			return nl.Explain(in.Program, err), nil
 		}
-		return a.String(), nil
+		return a.String() + m.whyEmpty(ctx, r.Empty), nil
 	}, agent.ReadOnly())
 	_ = agent.AddFunc(src, "read_session", m.prompts.ReadSession, func(_ context.Context, in sessionArg) (string, error) {
 		text, ok := m.sessions[in.ID]
@@ -245,6 +247,19 @@ func (m *Memory) Tools() agent.ToolSource {
 		return text, nil
 	}, agent.ReadOnly())
 	return src
+}
+
+// whyEmpty is where an empty answer lost its last binding, then the hint for it, one per line; "" when
+// why is nil.
+func (m *Memory) whyEmpty(ctx context.Context, why *datalog.EmptyReport) string {
+	if why == nil {
+		return ""
+	}
+	s := why.String() + "\n"
+	if h := m.hint(ctx, why); h != "" {
+		s += h + "\n"
+	}
+	return s
 }
 
 // sessionText is a session as the extraction model reads it: a header with its id and date, then

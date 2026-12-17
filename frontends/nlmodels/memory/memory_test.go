@@ -477,3 +477,20 @@ func TestIngestKeepsEachMessageAsATurn(t *testing.T) {
 		t.Errorf("a refused session's turns %v, want [user assistant]", got)
 	}
 }
+
+// The query tool's empty answer says which call matched nothing and lists the held attributes sharing
+// a word with the guess, as Ask's retries are told (#611). control: a query that answers gets neither.
+func TestTheQueryToolExplainsAnEmptyAnswer(t *testing.T) {
+	tools := ingested(t, Config{Extract: role(scripted("x", readsBoth))}, boston, denver).Tools()
+	got := call(t, tools, "query", map[string]any{"program": `fact("user", "city user lives", ?c) => ?c`})
+	for _, want := range []string{"no rows", `fact("user", "city user lives", ?c) matched nothing, even alone`,
+		fmt.Sprintf(DefaultPrompts.Hint, RelFact, 2, "city user lives", `"lives in"`)} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the empty answer lacks %q:\n%s", want, got)
+		}
+	}
+	got = call(t, tools, "query", map[string]any{"program": `fact("user", "lives in", ?c) => ?c`})
+	if strings.Contains(got, "matched nothing") || strings.Contains(got, "It holds these") {
+		t.Errorf("control: an answer carries an empty answer's report:\n%s", got)
+	}
+}
