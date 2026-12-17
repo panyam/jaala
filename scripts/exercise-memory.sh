@@ -3,7 +3,8 @@
 # jaala's one-shot arm and an agent with jaala's memory tools, on one OpenAI model, graded by the
 # benchmark's judge. It costs money. SIZE is oracle or s, PER_TYPE the questions of each of the six
 # types, ARMS a list of long, oneshot and agent. PRICE_IN and PRICE_OUT are the model's dollars per
-# million tokens, and the run refuses to start without them. CHAKRA_DIR defaults to the chakra
+# million tokens, and the run refuses to start without them. PRICE_CACHED is the rate for cached
+# prompt tokens; without it they bill at PRICE_IN. CHAKRA_DIR defaults to the chakra
 # checkout beside the folder holding this repo's clone, where the dataset sits under
 # benchmarks/LongMemEval/data.
 set -uo pipefail
@@ -16,6 +17,7 @@ export JAALA_PILOT_PER_TYPE=${PER_TYPE:-${JAALA_PILOT_PER_TYPE:-2}}
 export JAALA_PILOT_ARMS=${ARMS:-${JAALA_PILOT_ARMS:-long,oneshot,agent}}
 export JAALA_PILOT_PRICE_IN=${PRICE_IN:-${JAALA_PILOT_PRICE_IN:-}}
 export JAALA_PILOT_PRICE_OUT=${PRICE_OUT:-${JAALA_PILOT_PRICE_OUT:-}}
+export JAALA_PILOT_PRICE_CACHED=${PRICE_CACHED:-${JAALA_PILOT_PRICE_CACHED:-}}
 if [ -z "${OPENAI_API_KEY:-}" ]; then
 	echo "exercise: could not run (OPENAI_API_KEY is not set)"
 	exit 3

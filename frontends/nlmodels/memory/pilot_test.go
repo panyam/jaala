@@ -37,7 +37,7 @@ func TestPilot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prices := eval.Prices{model: {Input: run.priceIn, Output: run.priceOut}}
+	prices := eval.Prices{model: {Input: run.priceIn, CachedInput: run.priceCached, Output: run.priceOut}}
 	jp, err := provider.NewResponses(provider.ResponsesConfig{BaseURL: "https://api.openai.com/v1", Model: judgeModel,
 		APIKey: os.Getenv("OPENAI_API_KEY")})
 	if err != nil {

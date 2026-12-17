@@ -18,6 +18,8 @@ type pilotSettings struct {
 	path              string
 	arms              []string
 	priceIn, priceOut float64
+	// priceCached is the rate for cached prompt tokens, or nil to bill them at priceIn.
+	priceCached *float64
 }
 
 // pilotArms are the arms TestPilot can run: LongMemEval's long-context arm (1), jaala's one-shot arm
@@ -80,6 +82,13 @@ func pilotFromEnv(getenv func(string) string) (pilotSettings, error) {
 	s.priceOut, _ = strconv.ParseFloat(getenv("JAALA_PILOT_PRICE_OUT"), 64)
 	if s.priceIn <= 0 || s.priceOut <= 0 {
 		errs = append(errs, fmt.Errorf("JAALA_PILOT_PRICE_IN and JAALA_PILOT_PRICE_OUT must give %s's dollars per million tokens in and out", s.model))
+	}
+	if v := getenv("JAALA_PILOT_PRICE_CACHED"); v != "" {
+		c, err := strconv.ParseFloat(v, 64)
+		if err != nil || c < 0 {
+			errs = append(errs, fmt.Errorf("JAALA_PILOT_PRICE_CACHED=%q is not a price", v))
+		}
+		s.priceCached = &c
 	}
 	return s, errors.Join(errs...)
 }
@@ -151,10 +160,25 @@ func TestThePilotRefusesWhatItCantRun(t *testing.T) {
 		"unknown arm":    {with(map[string]string{"JAALA_PILOT_ARMS": "long,rag"}), `"rag"`},
 		"no cases":       {with(map[string]string{"JAALA_PILOT_PER_TYPE": "0"}), "JAALA_PILOT_PER_TYPE"},
 		"no concurrency": {with(map[string]string{"JAALA_PILOT_CONCURRENCY": "x"}), "JAALA_PILOT_CONCURRENCY"},
+		"bad cached":     {with(map[string]string{"JAALA_PILOT_PRICE_CACHED": "cheap"}), "JAALA_PILOT_PRICE_CACHED"},
 	} {
 		_, err := pilotFromEnv(c.env)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: error %v, want one naming %s", name, err, c.want)
 		}
+	}
+}
+
+func TestThePilotTakesACachedRateOnlyWhenGiven(t *testing.T) {
+	s, err := pilotFromEnv(with(map[string]string{"JAALA_PILOT_PRICE_CACHED": "0.5"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.priceCached == nil || *s.priceCached != 0.5 {
+		t.Errorf("cached rate %v, want 0.5", s.priceCached)
+	}
+	// control: without it, cached tokens bill at the input rate
+	if s, _ := pilotFromEnv(with(nil)); s.priceCached != nil {
+		t.Errorf("cached rate %v with none given, want nil", *s.priceCached)
 	}
 }
