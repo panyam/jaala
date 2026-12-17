@@ -79,8 +79,8 @@ func New(cfg Config) (*Memory, error) {
 	return m, nil
 }
 
-// Ingest reads one session into facts and events and commits them, with the session's own row, as
-// the next version. It reports the extraction's tokens by model label, also when it fails. A session
+// Ingest reads one session into facts and events and commits them, with the session's own row and a
+// turn row for each message, as the next version. It reports the extraction's tokens by model label, also when it fails. A session
 // whose extraction is refused on every try commits its row and an unextracted row, and keeps its text
 // for read_session, so one session can't fail a whole question. A session cut at the token cap (#563),
 // or a model's error, commits nothing, and the error says why.
@@ -98,6 +98,7 @@ func (m *Memory) Ingest(ctx context.Context, s longmemeval.Session) (map[string]
 		c = cited(x.Changes, s.ID, text)
 	}
 	c.Add(RelSession, ns.Tuple{Vals: []ns.Value{ns.S(s.ID), ns.S(s.Date)}, Cites: []string{"session:" + s.ID}})
+	addTurns(&c, s)
 	if err := m.src.Commit(c, m.at, m.at+1); err != nil {
 		return spent, fmt.Errorf("memory: session %s: %w", s.ID, err)
 	}
@@ -225,13 +226,21 @@ func sessionText(s longmemeval.Session) string {
 	return b.String()
 }
 
+// addTurns adds a turn row to c for each of s's messages, cited by the session and the message's place.
+func addTurns(c *ns.Changes, s longmemeval.Session) {
+	for i, t := range s.Turns {
+		c.Add(RelTurn, ns.Tuple{Vals: []ns.Value{ns.S(s.ID), ns.N(float64(i)), ns.S(t.Role), ns.S(t.Content)},
+			Cites: []string{fmt.Sprintf("session:%s turn %d", s.ID, i)}})
+	}
+}
+
 // cited is c with each "text:start-end" citation an extraction writes replaced by the session's id
 // and the words at those offsets, so a row read across sessions says which one said it. It drops any
-// session lines the model wrote, since Ingest writes the session's own row.
+// session, unextracted or turn lines the model wrote, since Ingest writes those itself.
 func cited(c ns.Changes, session, text string) ns.Changes {
 	var out ns.Changes
 	for _, rel := range c.Relations() {
-		if rel == RelSession || rel == RelUnextracted {
+		if rel == RelSession || rel == RelUnextracted || rel == RelTurn {
 			continue
 		}
 		for _, t := range c.Removed(rel) {

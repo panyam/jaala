@@ -19,6 +19,9 @@ const (
 	// RelUnextracted holds the id of each session whose extraction was refused on every try. The
 	// memory keeps its text, so read_session still reads it.
 	RelUnextracted = "unextracted"
+	// RelTurn holds each message of each session as written: the session's id, the message's place
+	// in it from 0, who wrote it ("user" or "assistant"), and its text (#611).
+	RelTurn = "turn"
 )
 
 // declare adds the memory's relations to src.
@@ -31,6 +34,8 @@ func declare(src *ns.TimedMemSource) {
 		Doc: `Something said in the session to have happened, in a few words, and the date it happened as YYYY/MM/DD, worked out from the session's date when the text says "yesterday" or "last week".`})
 	src.DeclareSchema(RelUnextracted, ns.Schema{Arity: 1, Labels: []string{"session"},
 		Doc: "A session the memory holds no facts from, because its extraction was refused. Read its text with read_session. The memory writes these itself."})
+	src.DeclareSchema(RelTurn, ns.Schema{Arity: 4, Labels: []string{"session", "index", "role", "text"},
+		Doc: `One message of a session as written: the session's id, the message's place in it from 0, "user" or "assistant", and its text. Match words in the text with str.contains or str.match. The memory writes these itself.`})
 }
 
 // vocabulary is the memory's relations over src, with jaala's language and its standard library.

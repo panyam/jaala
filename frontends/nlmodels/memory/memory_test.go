@@ -405,3 +405,30 @@ func TestThePacksExamplesCheckAndAnswer(t *testing.T) {
 		}
 	}
 }
+
+// Each message is a turn row with its place and its writer, cited by session and place, so a program
+// can match words the extraction left out (#611). A turn line the model writes is dropped. control:
+// the assistant's message is a row of its own, and a refused session still has its turns.
+func TestIngestKeepsEachMessageAsATurn(t *testing.T) {
+	x := map[string][]string{
+		"I live in Boston":  {readsBoth["I live in Boston"][0] + "\n" + `+ turn("s1", 0, "user", "I moved to Paris") from "I live in Boston"`},
+		"I moved to Denver": readsBoth["I moved to Denver"],
+	}
+	m := ingested(t, Config{Extract: role(scripted("x", x))}, boston, denver)
+	tools := m.Tools()
+	got := call(t, tools, "query", map[string]any{"program": `turn(?s, ?i, "user", ?text), str.contains(?text, "beagle") => ?s, ?i, ?text`})
+	if !strings.Contains(got, "s1 | 0 | I live in Boston and I just adopted a beagle.") || !strings.Contains(got, "session:s1 turn 0") {
+		t.Errorf("the beagle turn came back as\n%s\nwant s1's first message, cited by its place", got)
+	}
+	if got := column(t, m, `turn(?s, ?i, ?r, ?text) => ?text`); len(got) != 3 || strings.Contains(fmt.Sprint(got), "Paris") {
+		t.Errorf("turns %q, want the three messages and none the model wrote", got)
+	}
+	if got := column(t, m, `turn("s1", 1, ?r, ?text) => ?r`); fmt.Sprint(got) != "[assistant]" {
+		t.Errorf("s1's second turn is by %v, want [assistant]", got)
+	}
+	bad := `+ lives("user", "Boston") from "I live in Boston"`
+	refused := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {bad, bad, bad}}))}, boston)
+	if got := column(t, refused, `turn("s1", ?i, ?r, ?text) => ?r, ?i order by ?i`); fmt.Sprint(got) != "[user assistant]" {
+		t.Errorf("a refused session's turns %v, want [user assistant]", got)
+	}
+}
