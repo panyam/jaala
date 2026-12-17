@@ -8,7 +8,9 @@
 #
 # `./...` stays inside one module, so the root's scan alone never reaches a sub-module. Every module
 # runs even after one fails, so one finding doesn't hide the rest, and the last line names them all.
-# Every tool runs under the Go each module's own go.mod names (GOTOOLCHAIN): setup-go from v6 sets
+# Every tool runs under the Go each module's own go.mod names (GOTOOLCHAIN), its toolchain line if it
+# has one and its go line if not. A toolchain line takes a Go patch release without raising the
+# floor hosts build with (#607). setup-go from v6 sets
 # GOTOOLCHAIN=local, so under the root's Go staticcheck refused frontends/mcp's 1.26.9 outright. For
 # gosec it matters twice over: under a newer Go than its analysis library reads, its SSA rules (G115 among them) skip without a word, so a newer toolchain
 # reads clean where CI doesn't (agni found 100 that way). Under an older Go than the module needs it
@@ -38,7 +40,7 @@ log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 scan() (
 	cd "$1" || exit
-	GOTOOLCHAIN=go$(awk '/^go /{print $2; exit}' go.mod)
+	GOTOOLCHAIN=$(awk '/^toolchain /{t=$2} /^go /{g="go"$2} END{print t ? t : g}' go.mod)
 	export GOTOOLCHAIN
 	run
 )

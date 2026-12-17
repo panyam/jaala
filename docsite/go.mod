@@ -2,6 +2,8 @@ module github.com/panyam/jaala/docsite
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/BurntSushi/toml v0.3.1 // indirect
 	github.com/adrg/frontmatter v0.2.0 // indirect

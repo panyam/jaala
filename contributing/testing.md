@@ -25,7 +25,7 @@ Its `scan` group runs `make lint seccheck secrets` (staticcheck, gosec, gitleaks
 after agni's), over the root and every module in `SUB_MODS_TO_TAG` through `scripts/scan.sh`, each
 tool pinned in the Makefile and run by `go run`. A gosec finding is fixed or annotated `// #nosec
 G<n> -- <why>` on its line (the corpus's seeded `math/rand` is, in `corpus.stream`), and a frozen file
-takes `//lint:ignore` rather than an edit. Every tool runs under each module's own `go` directive (setup-go
+takes `//lint:ignore` rather than an edit. Every tool runs under each module's own `toolchain` directive, or its `go` directive without one (setup-go
 sets `GOTOOLCHAIN=local` from v6, and staticcheck then refused `frontends/mcp`'s 1.26.9); under an
 older Go gosec loaded nothing there and still said 0 issues. A module whose run failed fetching from
 the proxy is retried once. `make vulncheck` runs
