@@ -13,6 +13,10 @@ type Prompts struct {
 	// NoAnswer is OneShotArm's instructions when no program answered. Placeholders: the question's
 	// date, then why.
 	NoAnswer string
+	// Hint follows an empty answer's feedback when a fact or event call held a value the memory
+	// doesn't (#611). Placeholders: the relation, the argument's position, the value, then the held
+	// values sharing a word with it, quoted.
+	Hint string
 }
 
 // DefaultPrompts is the text a Memory and OneShotArm show by default.
@@ -26,6 +30,8 @@ var DefaultPrompts = Prompts{
 		"If they don't answer it, say you don't know.\n\n%s",
 	NoAnswer: "The current date is %s. Nothing in the user's past sessions answered this question (%s). " +
 		"Say you don't know.",
+	Hint: `%s's argument %d holds no %q. It holds these sharing a word with it: %s. ` +
+		`Use one of them, or match a word with str.contains, since the wording is the extraction's.`,
 }
 
 // withDefaults fills p's zero fields from DefaultPrompts.
@@ -42,6 +48,9 @@ func (p Prompts) withDefaults() Prompts {
 	}
 	if p.NoAnswer != "" {
 		d.NoAnswer = p.NoAnswer
+	}
+	if p.Hint != "" {
+		d.Hint = p.Hint
 	}
 	return d
 }

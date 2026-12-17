@@ -128,18 +128,29 @@ func TestALaterSessionReplacesAFactAndTheEarlierVersionKeepsIt(t *testing.T) {
 	}
 }
 
-func TestIngestReportsUsageAndARefusedSessionCommitsNothing(t *testing.T) {
+// A session refused on every try commits its row and an unextracted row, and no facts, and
+// read_session still reads it. control: the accepted session below commits no unextracted row.
+func TestIngestReportsUsageAndARefusedSessionIsKeptUnextracted(t *testing.T) {
 	bad := `+ lives("user", "Boston") from "I live in Boston"`
 	m, err := New(Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {bad, bad, bad}}))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	spent, err := m.Ingest(bg, boston)
-	if err == nil {
-		t.Fatal("a session read only into an unknown relation was accepted")
+	if err != nil {
+		t.Fatalf("a refused session failed Ingest: %v", err)
 	}
-	if m.Version() != 0 {
-		t.Errorf("version %d after a refused session, want 0", m.Version())
+	if m.Version() != 1 {
+		t.Errorf("version %d after a refused session, want 1", m.Version())
+	}
+	if got := column(t, m, `unextracted(?s) => ?s`); fmt.Sprint(got) != "["+boston.ID+"]" {
+		t.Errorf("unextracted %v, want [%s]", got, boston.ID)
+	}
+	if got := column(t, m, `fact(?s, ?a, ?v) => ?v`); len(got) != 0 {
+		t.Errorf("a refused session committed facts %v", got)
+	}
+	if got := call(t, m.Tools(), "read_session", map[string]any{"id": boston.ID}); !strings.Contains(got, "I live in Boston") {
+		t.Errorf("read_session on a refused session: %q", got)
 	}
 	if spent["x"].InputTokens == 0 || spent["x"].OutputTokens == 0 {
 		t.Errorf("a refused session reported %v, want the tries' tokens under x", spent)
@@ -152,6 +163,9 @@ func TestIngestReportsUsageAndARefusedSessionCommitsNothing(t *testing.T) {
 	}
 	if len(spent) != 1 || spent["x"].OutputTokens == 0 {
 		t.Errorf("an accepted session reported %v, want tokens under x only", spent)
+	}
+	if got := column(t, good, `unextracted(?s) => ?s`); len(got) != 0 {
+		t.Errorf("control: an accepted session is unextracted %v", got)
 	}
 }
 
@@ -282,6 +296,9 @@ func TestPromptsKeepTheirPlaceholdersAndAHostsOwnText(t *testing.T) {
 			t.Errorf("%s has %d placeholders, want 2", name, n)
 		}
 	}
+	if n := strings.Count(DefaultPrompts.Hint, "%"); n != 4 {
+		t.Errorf("Hint has %d placeholders, want 4", n)
+	}
 	got := Prompts{Query: "mine"}.withDefaults()
 	if got.Query != "mine" || got.ReadSession != DefaultPrompts.ReadSession {
 		t.Errorf("withDefaults: %+v", got)
@@ -305,13 +322,17 @@ func TestALaterSessionIsShownTheKeysHeld(t *testing.T) {
 	}
 }
 
-// A session line the model writes is dropped, so each session keeps the one row Ingest writes, with
-// the session's full date.
+// A session or unextracted line the model writes is dropped, so each session keeps the one row Ingest
+// writes, with the session's full date, and an accepted session is never unextracted.
 func TestASessionLineTheModelWritesIsDropped(t *testing.T) {
 	m := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {`+ session("s1", "2023/05/20") from "Session s1, 2023/05/20"
++ unextracted("s1") from "Session s1"
 + fact("user", "lives in", "Boston") from "I live in Boston"`}}))}, boston)
 	if got := column(t, m, `session(?id, ?d) => ?d`); fmt.Sprint(got) != "["+boston.Date+"]" {
 		t.Errorf("session rows %v, want the one with %q", got, boston.Date)
+	}
+	if got := column(t, m, `unextracted(?s) => ?s`); len(got) != 0 {
+		t.Errorf("unextracted rows %v from the model's line, want none", got)
 	}
 }
 
@@ -333,5 +354,54 @@ func TestACutExtractionFailsTheSession(t *testing.T) {
 	}
 	if ok := ingested(t, Config{Extract: role(scripted("x", readsBoth))}, boston); ok.Version() != 1 {
 		t.Errorf("control: version %d, want 1", ok.Version())
+	}
+}
+
+// A program guessing a fact's attribute wording gets the held attributes that share a word with it,
+// and none for the subject the memory holds as written (#611). control: a guess sharing no word with
+// any held attribute gets no hint.
+func TestAnEmptyAnswerListsTheHeldAttributesSharingAWord(t *testing.T) {
+	asks := scripted("q", map[string][]string{
+		"Where do I live?":            {`fact("user", "city user lives", ?c) => ?c`, `fact("user", "lives in", ?c) => ?c`},
+		"What is my favourite color?": {`fact("user", "favourite color", ?c) => ?c`, `fact("user", "favourite color", ?c) => ?c`, `fact("user", "colour", ?c) => ?c`},
+	})
+	m := ingested(t, Config{Extract: role(scripted("x", readsBoth)), Ask: role(asks)}, boston, denver)
+	a, _, err := m.Ask(bg, "Where do I live?")
+	if err != nil || len(a.Rows) != 1 || a.Rows[0][0] != "Denver" {
+		t.Fatalf("answer %+v, %v", a, err)
+	}
+	p := asks.prompts()
+	want := fmt.Sprintf(DefaultPrompts.Hint, RelFact, 2, "city user lives", `"lives in"`)
+	if len(p) < 2 || !strings.Contains(p[1], want) {
+		t.Fatalf("the retry's prompt lacks %q:\n%s", want, p[len(p)-1])
+	}
+	if strings.Contains(p[1], `holds no "user"`) {
+		t.Errorf("a hint for the held subject:\n%s", p[1])
+	}
+	n := len(p)
+	m.Ask(bg, "What is my favourite color?")
+	for _, q := range asks.prompts()[n:] {
+		if strings.Contains(q, "It holds these sharing a word") {
+			t.Errorf("control: a hint for a guess sharing no word:\n%s", q)
+		}
+	}
+}
+
+// The pack's example programs check against the memory's vocabulary and answer over it. control: the
+// beagle the example asks about comes back.
+func TestThePacksExamplesCheckAndAnswer(t *testing.T) {
+	m := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {`+ fact("user", "dog breed", "beagle") from "I just adopted a beagle"`}}))}, boston)
+	for _, ex := range Pack().Examples {
+		q, err := datalog.Parse(ex.Program)
+		if err != nil {
+			t.Fatalf("%s: %v", ex.Question, err)
+		}
+		if err := datalog.Validate(q, m.v); err != nil {
+			t.Errorf("%s: %v", ex.Question, err)
+		}
+		a, err := m.run(bg, q, ex.Program)
+		if err != nil || len(a.Rows) != 1 || a.Rows[0][1] != "beagle" {
+			t.Errorf("%s answered %+v, %v", ex.Question, a, err)
+		}
 	}
 }

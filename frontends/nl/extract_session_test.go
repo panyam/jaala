@@ -178,3 +178,36 @@ func TestAPacksExtractPromptsReplaceJaalas(t *testing.T) {
 		t.Errorf("control: jaala's ExtractHeldMore has %d placeholders", n)
 	}
 }
+
+// A quote matches the text as a model copies it from markdown: with the text's own backslash, and
+// with a period the text doesn't have at the end. A quote running past its line says it never
+// closes. control: trimming the period doesn't accept words the text lacks.
+func TestAQuoteMatchesMarkdownAsTheModelCopiedIt(t *testing.T) {
+	v := vocabulary(t)
+	text := "| Afternoon | Visit Al Seef District\\* | Free |\n1. Street Savvy\n2. Urban Edge\nIt has a weight of 2/5, contributing 2%."
+	s, err := nl.NewExtractSession(text, v, nl.ExtractOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ quote, says string }{
+		{`Visit Al Seef District\*`, `Visit Al Seef District\*`},
+		{`a weight of 2/5.`, `a weight of 2/5`},
+	} {
+		vd := s.NewConversation().Judge(context.Background(), nl.Try{Text: `+ edge("a", "b") from "` + c.quote + `"`})
+		if xverdict(t, vd) != "accept" {
+			t.Errorf("%s: verdict %+v", c.quote, vd)
+			continue
+		}
+		if f := vd.Extraction.Facts[0]; text[f.Start:f.End] != c.says || f.Span != c.quote {
+			t.Errorf("%s: cites %q as %q, want %q", c.quote, text[f.Start:f.End], f.Span, c.says)
+		}
+	}
+	vd := s.NewConversation().Judge(context.Background(), nl.Try{Text: `+ edge("a", "b") from "1. Street Savvy`})
+	if xverdict(t, vd) != "continue" || vd.Try.Kind != nl.KindParse || !strings.Contains(vd.Continue, "never closes") {
+		t.Errorf("an unclosed quote: %+v", vd)
+	}
+	vd = s.NewConversation().Judge(context.Background(), nl.Try{Text: `+ edge("a", "b") from "a weight of 3/5."`})
+	if xverdict(t, vd) != "continue" || vd.Try.Kind != nl.KindSpan {
+		t.Errorf("control: words the text lacks %+v", vd)
+	}
+}

@@ -67,6 +67,7 @@ func New(cfg Config) (*Memory, error) {
 	}
 	m := &Memory{src: src, v: v, base: b, pack: Pack(), tries: cfg.MaxTries,
 		prompts: cfg.Prompts.withDefaults(), sessions: map[string]string{}}
+	m.pack.Hint = m.hint
 	if m.extract, err = translator.New(v, m.pack, translator.Config{Model: cfg.Extract, Base: b}); err != nil {
 		return nil, fmt.Errorf("memory: extract: %w", err)
 	}
@@ -80,15 +81,22 @@ func New(cfg Config) (*Memory, error) {
 
 // Ingest reads one session into facts and events and commits them, with the session's own row, as
 // the next version. It reports the extraction's tokens by model label, also when it fails. A session
-// whose extraction is refused commits nothing, and the error says why.
+// whose extraction is refused on every try commits its row and an unextracted row, and keeps its text
+// for read_session, so one session can't fail a whole question. A session cut at the token cap (#563),
+// or a model's error, commits nothing, and the error says why.
 func (m *Memory) Ingest(ctx context.Context, s longmemeval.Session) (map[string]agent.Usage, error) {
 	text := sessionText(s)
 	x, tr, err := m.extract.Extract(ctx, text, nl.ExtractOptions{Base: m.base, Pack: m.pack, MaxTries: m.tries})
 	spent := usageOf(tr)
-	if err != nil {
+	var c ns.Changes
+	switch {
+	case errors.Is(err, nl.ErrNoFacts) && !errors.Is(err, nl.ErrTruncated):
+		c.Add(RelUnextracted, ns.Tuple{Vals: []ns.Value{ns.S(s.ID)}, Cites: []string{"session:" + s.ID}})
+	case err != nil:
 		return spent, fmt.Errorf("memory: session %s: %w", s.ID, err)
+	default:
+		c = cited(x.Changes, s.ID, text)
 	}
-	c := cited(x.Changes, s.ID, text)
 	c.Add(RelSession, ns.Tuple{Vals: []ns.Value{ns.S(s.ID), ns.S(s.Date)}, Cites: []string{"session:" + s.ID}})
 	if err := m.src.Commit(c, m.at, m.at+1); err != nil {
 		return spent, fmt.Errorf("memory: session %s: %w", s.ID, err)
@@ -223,7 +231,7 @@ func sessionText(s longmemeval.Session) string {
 func cited(c ns.Changes, session, text string) ns.Changes {
 	var out ns.Changes
 	for _, rel := range c.Relations() {
-		if rel == RelSession {
+		if rel == RelSession || rel == RelUnextracted {
 			continue
 		}
 		for _, t := range c.Removed(rel) {
