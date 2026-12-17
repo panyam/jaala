@@ -82,7 +82,7 @@ func TestPilot(t *testing.T) {
 				for _, sc := range c.Scores {
 					why = append(why, sc.Name+": "+sc.Detail)
 				}
-				t.Logf("  failed %s: %s %s", c.Case, c.RunErr, strings.Join(why, "; "))
+				t.Logf("  failed %s: %s %s\n    answer: %q", c.Case, c.RunErr, strings.Join(why, "; "), c.Answer)
 			}
 		}
 	}
