@@ -151,7 +151,9 @@
   `MemoryArm` counts all of the agent's spend. `fact` and `event` hold both speakers' statements,
   and `cited` drops `session` lines the model writes, since `Ingest` writes the row (#563). `OneShotArm` runs `Ask` in setup and puts the cited rows
   in the instructions. Its text is the package's `Prompts`. `TestPilot` (tag `eval_llm`, opt-in) runs
-  it against the long-context arm with the benchmark's judge.
+  it, `MemoryArm` over a `Memory` and the long-context arm, graded by the benchmark's judge.
+  `make exercise-memory` runs it. `pilotFromEnv` reads its settings outside the tag, so CI tests
+  them, and refuses a run without prices.
 - **Extract lists held keys and refuses a cut reply** (#563). With `ExtractOptions.Base` and
   `Pack.Keys`, `heldKeys` evaluates each keyed relation for its key values, in the answer's order and
   at most `HeldMax` (200), and `Ask` puts them after the text under `Prompts.ExtractHeld`, so the
