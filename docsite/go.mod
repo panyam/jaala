@@ -28,19 +28,19 @@ require (
 	github.com/yuin/goldmark-highlighting v0.0.0-20220208100518-594be1970594 // indirect
 	go.abhg.dev/goldmark/anchor v0.2.0 // indirect
 	go.yaml.in/yaml/v4 v4.0.0-rc.6 // indirect
-	golang.org/x/net v0.61.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	gopkg.in/yaml.v2 v2.3.0 // indirect
 )
 
 require (
 	github.com/panyam/chakra v0.9.0
-	github.com/panyam/jaala v0.1.116
-	github.com/panyam/jaala/frontends/cypher v0.1.116
-	github.com/panyam/jaala/frontends/mcp v0.1.116
-	github.com/panyam/jaala/frontends/nl v0.1.116
-	github.com/panyam/jaala/frontends/nlmodels v0.1.116
+	github.com/panyam/jaala v0.1.117
+	github.com/panyam/jaala/frontends/cypher v0.1.117
+	github.com/panyam/jaala/frontends/mcp v0.1.117
+	github.com/panyam/jaala/frontends/nl v0.1.117
+	github.com/panyam/jaala/frontends/nlmodels v0.1.117
 	github.com/panyam/mcpkit v0.8.27
 	github.com/panyam/s3gen v0.1.10
 	gopkg.in/yaml.v3 v3.0.1
