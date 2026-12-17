@@ -2,7 +2,7 @@
 # make. The engine itself needs nothing but Go; Soufflé (#23) and llama.cpp (#330) are only for
 # ./selfcheck.sh, and never a Go dependency.
 
-.PHONY: setup souffle llama selfcheck selfcheck-status exercise-graph-server servers-up servers-down lint vulncheck seccheck secrets audit tag tag-push tag-next bump-root
+.PHONY: setup souffle llama selfcheck selfcheck-status exercise-graph-server exercise-memory servers-up servers-down lint vulncheck seccheck secrets audit tag tag-push tag-next bump-root
 
 # =============================================================================
 # CI (panyam/ci-actions local-ci): each job in .github/workflows/ci.yml sets up tools and runs one
@@ -43,6 +43,9 @@ servers-down: ## Remove the shared graph-server pair, and every namespace's grap
 
 exercise-graph-server: ## The graph-server mission's exercise (#420) over the servers STORES names (make exercise-graph-server STORES=neo4j,memgraph)
 	@STORES="$(STORES)" ./scripts/exercise-graph-server.sh
+
+exercise-memory: ## The text-memory mission's exercise (#437), paid: LongMemEval through three arms (make exercise-memory PRICE_IN=.. PRICE_OUT=.. SIZE=oracle PER_TYPE=2 ARMS=long,oneshot,agent)
+	@SIZE="$(SIZE)" PER_TYPE="$(PER_TYPE)" ARMS="$(ARMS)" PRICE_IN="$(PRICE_IN)" PRICE_OUT="$(PRICE_OUT)" ./scripts/exercise-memory.sh
 
 selfcheck-status: ## The last selfcheck pass on origin/main, any failure since, and whether a run is due (make selfcheck-status EVERY=5)
 	@EVERY="$(EVERY)" ./scripts/selfcheck-status.sh
