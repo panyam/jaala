@@ -2,6 +2,8 @@ module github.com/panyam/jaala/stores/bolt
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.5
 	github.com/panyam/jaala v0.1.116

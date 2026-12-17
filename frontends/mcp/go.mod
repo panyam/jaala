@@ -2,6 +2,8 @@ module github.com/panyam/jaala/frontends/mcp
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/panyam/jaala v0.1.116
 	github.com/panyam/jaala/frontends/cypher v0.1.116

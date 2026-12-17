@@ -2,6 +2,8 @@ module github.com/panyam/jaala/frontends/nlmodels
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/panyam/chakra v0.9.0
 	github.com/panyam/jaala v0.1.116
