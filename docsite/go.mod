@@ -41,7 +41,7 @@ require (
 	github.com/panyam/jaala/frontends/mcp v0.1.118
 	github.com/panyam/jaala/frontends/nl v0.1.118
 	github.com/panyam/jaala/frontends/nlmodels v0.1.118
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.32
 	github.com/panyam/s3gen v0.1.10
 	gopkg.in/yaml.v3 v3.0.1
 )

@@ -8,7 +8,7 @@ require (
 	github.com/panyam/jaala v0.1.118
 	github.com/panyam/jaala/frontends/cypher v0.1.118
 	github.com/panyam/jaala/frontends/nl v0.1.118
-	github.com/panyam/mcpkit v0.8.29
+	github.com/panyam/mcpkit v0.8.32
 )
 
 require (
