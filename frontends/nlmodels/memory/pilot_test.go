@@ -58,7 +58,7 @@ func TestPilot(t *testing.T) {
 		}
 		extract = translator.Role{Provider: xp, Label: run.extractModel, Reasoning: true}
 	}
-	cfg := Config{Extract: extract, Ask: role}
+	cfg := Config{Ingest: run.ingest, Extract: extract, Ask: role}
 	adapters := map[string]struct {
 		name    string
 		adapter longmemeval.DatasetAdapter
@@ -66,10 +66,14 @@ func TestPilot(t *testing.T) {
 		"long":    {"long context", longmemeval.DatasetAdapter{LongContext: true}},
 		"oneshot": {"jaala one shot", longmemeval.DatasetAdapter{Arm: OneShotArm(cfg)}},
 		"agent": {"jaala agent", longmemeval.DatasetAdapter{Arm: longmemeval.MemoryArm(func() (longmemeval.SessionMemory, error) {
-			return New(Config{Extract: extract})
+			return New(Config{Ingest: run.ingest, Extract: extract})
 		})}},
 	}
-	t.Logf("%s, %d per type, arms %v, extracted by %s, judged by %s", run.path, run.perType, run.arms, run.extractModel, judgeModel)
+	by := "ingested as turns, no model"
+	if run.ingest == IngestFacts {
+		by = "extracted by " + run.extractModel
+	}
+	t.Logf("%s, %d per type, arms %v, %s, judged by %s", run.path, run.perType, run.arms, by, judgeModel)
 	var arms []struct {
 		name    string
 		adapter longmemeval.DatasetAdapter

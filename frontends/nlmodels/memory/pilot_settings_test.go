@@ -20,8 +20,10 @@ type pilotSettings struct {
 	priceIn, priceOut float64
 	// priceCached is the rate for cached prompt tokens, or nil to bill them at priceIn.
 	priceCached *float64
-	// extractModel reads the sessions into facts, model by default. When it differs, it has prices of
-	// its own, in the same shape as model's.
+	// ingest is IngestFacts or IngestTurns, for Config.Ingest.
+	ingest string
+	// extractModel reads the sessions into facts, model by default. When it differs under IngestFacts,
+	// it has prices of its own, in the same shape as model's.
 	extractModel          string
 	extractIn, extractOut float64
 	extractCached         *float64
@@ -99,8 +101,12 @@ func pilotFromEnv(getenv func(string) string) (pilotSettings, error) {
 		return in, out, cached
 	}
 	s.priceIn, s.priceOut, s.priceCached = prices("JAALA_PILOT_PRICE", s.model)
+	s.ingest = or("JAALA_PILOT_INGEST", IngestFacts)
+	if s.ingest != IngestFacts && s.ingest != IngestTurns {
+		errs = append(errs, fmt.Errorf("JAALA_PILOT_INGEST=%q is not %s or %s", s.ingest, IngestFacts, IngestTurns))
+	}
 	s.extractModel = or("JAALA_PILOT_EXTRACT_MODEL", s.model)
-	if s.extractModel != s.model {
+	if s.extractModel != s.model && s.ingest == IngestFacts {
 		s.extractIn, s.extractOut, s.extractCached = prices("JAALA_PILOT_EXTRACT_PRICE", s.extractModel)
 	}
 	return s, errors.Join(errs...)
@@ -129,7 +135,7 @@ func TestThePilotDefaultsToOracleTwoPerTypeEveryArm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := pilotSettings{model: "gpt-5.5", judge: "gpt-4o-2024-08-06", perType: 2, concurrency: 4,
-		path: "/c/benchmarks/LongMemEval/data/longmemeval_oracle.json", arms: pilotArms, priceIn: 5, priceOut: 30, extractModel: "gpt-5.5"}
+		path: "/c/benchmarks/LongMemEval/data/longmemeval_oracle.json", arms: pilotArms, priceIn: 5, priceOut: 30, ingest: IngestFacts, extractModel: "gpt-5.5"}
 	if fmt.Sprint(s) != fmt.Sprint(want) {
 		t.Errorf("settings\n%+v\nwant\n%+v", s, want)
 	}
@@ -174,6 +180,7 @@ func TestThePilotRefusesWhatItCantRun(t *testing.T) {
 		"no cases":       {with(map[string]string{"JAALA_PILOT_PER_TYPE": "0"}), "JAALA_PILOT_PER_TYPE"},
 		"no concurrency": {with(map[string]string{"JAALA_PILOT_CONCURRENCY": "x"}), "JAALA_PILOT_CONCURRENCY"},
 		"bad cached":     {with(map[string]string{"JAALA_PILOT_PRICE_CACHED": "cheap"}), "JAALA_PILOT_PRICE_CACHED"},
+		"unknown ingest": {with(map[string]string{"JAALA_PILOT_INGEST": "all"}), `JAALA_PILOT_INGEST="all"`},
 		"unpriced extractor": {with(map[string]string{"JAALA_PILOT_EXTRACT_MODEL": "small", "JAALA_PILOT_EXTRACT_PRICE_IN": "1"}),
 			"JAALA_PILOT_EXTRACT_PRICE_OUT must give small's"},
 	} {
@@ -213,5 +220,19 @@ func TestThePilotPricesAnExtractionModelOfItsOwn(t *testing.T) {
 	// control: naming the answering model again needs no second prices
 	if s, err := pilotFromEnv(with(map[string]string{"JAALA_PILOT_EXTRACT_MODEL": "gpt-5.5"})); err != nil || s.extractModel != "gpt-5.5" {
 		t.Errorf("the same model again: %s, %v", s.extractModel, err)
+	}
+}
+
+// Turns ingestion asks no extraction model, so naming one needs no prices for it. control: the same
+// setting under facts ingestion is refused without them.
+func TestThePilotIngestsTurnsWithoutExtractionPrices(t *testing.T) {
+	env := map[string]string{"JAALA_PILOT_INGEST": "turns", "JAALA_PILOT_EXTRACT_MODEL": "small"}
+	s, err := pilotFromEnv(with(env))
+	if err != nil || s.ingest != IngestTurns {
+		t.Errorf("turns ingest: %q, %v", s.ingest, err)
+	}
+	env["JAALA_PILOT_INGEST"] = "facts"
+	if _, err := pilotFromEnv(with(env)); err == nil {
+		t.Error("control: facts ingest with an unpriced extraction model was accepted")
 	}
 }

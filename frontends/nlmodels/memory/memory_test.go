@@ -387,21 +387,110 @@ func TestAnEmptyAnswerListsTheHeldAttributesSharingAWord(t *testing.T) {
 	}
 }
 
-// The pack's example programs check against the memory's vocabulary and answer over it. control: the
-// beagle the example asks about comes back.
+// Each mode's pack examples check against that mode's vocabulary and answer over it. control: the
+// beagle each example asks about comes back, and the turns pack has no example over facts.
 func TestThePacksExamplesCheckAndAnswer(t *testing.T) {
-	m := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {`+ fact("user", "dog breed", "beagle") from "I just adopted a beagle"`}}))}, boston)
-	for _, ex := range Pack().Examples {
-		q, err := datalog.Parse(ex.Program)
-		if err != nil {
-			t.Fatalf("%s: %v", ex.Question, err)
+	x := role(scripted("x", map[string][]string{"I live in Boston": {`+ fact("user", "dog breed", "beagle") from "I just adopted a beagle"`}}))
+	for _, m := range []*Memory{ingested(t, Config{Extract: x}, boston), ingested(t, Config{Ingest: IngestTurns}, boston)} {
+		if len(m.pack.Examples) == 0 {
+			t.Fatal("a pack without examples")
 		}
-		if err := datalog.Validate(q, m.v); err != nil {
-			t.Errorf("%s: %v", ex.Question, err)
+		for _, ex := range m.pack.Examples {
+			q, err := datalog.Parse(ex.Program)
+			if err != nil {
+				t.Fatalf("%s: %v", ex.Question, err)
+			}
+			if err := datalog.Validate(q, m.v); err != nil {
+				t.Errorf("%s: %v", ex.Question, err)
+			}
+			a, err := m.run(bg, q, ex.Program)
+			if err != nil || len(a.Rows) != 1 || !strings.Contains(a.Rows[0][1], "beagle") {
+				t.Errorf("%s answered %+v, %v", ex.Question, a, err)
+			}
 		}
-		a, err := m.run(bg, q, ex.Program)
-		if err != nil || len(a.Rows) != 1 || a.Rows[0][1] != "beagle" {
-			t.Errorf("%s answered %+v, %v", ex.Question, a, err)
+	}
+}
+
+// Under IngestTurns, Ingest asks no model and reports no usage, and the memory holds each session and
+// its turns but no extracted relations. control: the same model under IngestFacts is asked once per
+// session.
+func TestTurnsIngestAsksNoModel(t *testing.T) {
+	x := scripted("x", readsBoth)
+	m, err := New(Config{Ingest: IngestTurns, Extract: role(x)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []longmemeval.Session{boston, denver} {
+		spent, err := m.Ingest(bg, s)
+		if err != nil || spent != nil {
+			t.Errorf("session %s: %v, %v, want no usage and no error", s.ID, spent, err)
 		}
+	}
+	if len(x.prompts()) != 0 {
+		t.Errorf("turns ingest asked the model %d times", len(x.prompts()))
+	}
+	if got := column(t, m, `turn(?s, ?i, ?r, ?text) => ?text`); len(got) != 3 {
+		t.Errorf("turn rows for %v, want three", got)
+	}
+	if m.Version() != 2 {
+		t.Errorf("version %d, want 2", m.Version())
+	}
+	q, err := datalog.Parse(`fact(?s, ?a, ?v) => ?v`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := datalog.Validate(q, m.v); err == nil {
+		t.Error("a turns memory declares fact")
+	}
+	if _, err := New(Config{Ingest: "everything"}); err == nil {
+		t.Error("an unknown ingest mode was accepted")
+	}
+	ingested(t, Config{Ingest: IngestFacts, Extract: role(x)}, boston, denver)
+	if len(x.prompts()) != 2 {
+		t.Errorf("control: facts ingest asked the model %d times, want 2", len(x.prompts()))
+	}
+}
+
+// Each message is a turn row with its place and its writer, cited by session and place, so a program
+// can match words the extraction left out (#611). A turn line the model writes is dropped. control:
+// the assistant's message is a row of its own, and a refused session still has its turns.
+func TestIngestKeepsEachMessageAsATurn(t *testing.T) {
+	x := map[string][]string{
+		"I live in Boston":  {readsBoth["I live in Boston"][0] + "\n" + `+ turn("s1", 0, "user", "I moved to Paris") from "I live in Boston"`},
+		"I moved to Denver": readsBoth["I moved to Denver"],
+	}
+	m := ingested(t, Config{Extract: role(scripted("x", x))}, boston, denver)
+	tools := m.Tools()
+	got := call(t, tools, "query", map[string]any{"program": `turn(?s, ?i, "user", ?text), str.contains(?text, "beagle") => ?s, ?i, ?text`})
+	if !strings.Contains(got, "s1 | 0 | I live in Boston and I just adopted a beagle.") || !strings.Contains(got, "session:s1 turn 0") {
+		t.Errorf("the beagle turn came back as\n%s\nwant s1's first message, cited by its place", got)
+	}
+	if got := column(t, m, `turn(?s, ?i, ?r, ?text) => ?text`); len(got) != 3 || strings.Contains(fmt.Sprint(got), "Paris") {
+		t.Errorf("turns %q, want the three messages and none the model wrote", got)
+	}
+	if got := column(t, m, `turn("s1", 1, ?r, ?text) => ?r`); fmt.Sprint(got) != "[assistant]" {
+		t.Errorf("s1's second turn is by %v, want [assistant]", got)
+	}
+	bad := `+ lives("user", "Boston") from "I live in Boston"`
+	refused := ingested(t, Config{Extract: role(scripted("x", map[string][]string{"I live in Boston": {bad, bad, bad}}))}, boston)
+	if got := column(t, refused, `turn("s1", ?i, ?r, ?text) => ?r, ?i order by ?i`); fmt.Sprint(got) != "[user assistant]" {
+		t.Errorf("a refused session's turns %v, want [user assistant]", got)
+	}
+}
+
+// The query tool's empty answer says which call matched nothing and lists the held attributes sharing
+// a word with the guess, as Ask's retries are told (#611). control: a query that answers gets neither.
+func TestTheQueryToolExplainsAnEmptyAnswer(t *testing.T) {
+	tools := ingested(t, Config{Extract: role(scripted("x", readsBoth))}, boston, denver).Tools()
+	got := call(t, tools, "query", map[string]any{"program": `fact("user", "city user lives", ?c) => ?c`})
+	for _, want := range []string{"no rows", `fact("user", "city user lives", ?c) matched nothing, even alone`,
+		fmt.Sprintf(DefaultPrompts.Hint, RelFact, 2, "city user lives", `"lives in"`)} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the empty answer lacks %q:\n%s", want, got)
+		}
+	}
+	got = call(t, tools, "query", map[string]any{"program": `fact("user", "lives in", ?c) => ?c`})
+	if strings.Contains(got, "matched nothing") || strings.Contains(got, "It holds these") {
+		t.Errorf("control: an answer carries an empty answer's report:\n%s", got)
 	}
 }
