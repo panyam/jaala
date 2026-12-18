@@ -5,15 +5,15 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 
 ## At a glance
 
-- No open branches or PRs here. `main` is v0.1.117: #609 (Go 1.27.5 as each module's `toolchain`,
-  x/net v0.64.0; closed #607) and #608. vulncheck passed on the tag.
+- No open branches or PRs here. `main` has #612 (memory as `turn` rows, `INGEST=turns`; closed
+  #611) and #614 (chakra v0.9.7, mcpkit v0.8.32) on top of v0.1.118.
 - Mission #322 (`mission_agent_frontend`) is 58/59; only #547 (`waiting` on declaire#300's step 3)
   is open. Next is Declaire's: a `local-then-frontier` arm with a scope Scorer (declaire#300).
-- Mission #437 (`mission_text_memory`) is 5/6. #415 is next: arm 4 (`MemoryArm`, `read_session`)
-  and an S-size run (paid calls; `TestPilot` as #561's "Try it" says).
+- Mission #437 (`mission_text_memory`) is 7/8. #613 is next: an S run at 5 per type with
+  `INGEST=turns` (about $20, paid, ask first), then on-demand extraction for knowledge updates.
 - #573 (a ladder of N tiers) is `waiting` for a third model that earns a rung.
-- Selfcheck: passed on d3ae452 (2026-12-17, go1.27.5). Check `make selfcheck-status` after merges.
-- This run: released v0.1.117 after a selfcheck; no threads left.
+- Selfcheck: passed on d3ae452; 3 PRs merged since, due at 5 (`make selfcheck-status`).
+- This run: merged #612 and #614; no threads left.
 
 ## Across threads
 
