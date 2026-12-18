@@ -1,6 +1,7 @@
 // Package memory holds a long chat history as jaala versions, for chakra's LongMemEval harness
-// (#415). Each session is read into facts and events by nl's extraction and committed as the next
-// version, so a later statement replaces an earlier one while the earlier version still holds it.
+// (#415). Each session is committed as the next version, with a turn row for each message. By default
+// nl's extraction also reads it into facts and events, so a later statement replaces an earlier one
+// while the earlier version still holds it. IngestTurns skips the extraction and calls no model (#611).
 //
 // A Memory is a chakra longmemeval.SessionMemory, so chakra's MemoryArm grades an agent answering
 // with its tools. OneShotArm grades the other way: the translator writes one program for the question,
@@ -21,10 +22,23 @@ import (
 	"github.com/panyam/jaala/ns"
 )
 
+// What Ingest does with a session, for Config.Ingest.
+const (
+	// IngestFacts has the Extract model read each session into facts and events, beside its turns.
+	IngestFacts = "facts"
+	// IngestTurns keeps each session's turns and calls no model, so ingesting costs nothing and a
+	// question's program matches the messages' words (#611). The memory then has no fact, event or
+	// unextracted relation.
+	IngestTurns = "turns"
+)
+
 // Config says which models a Memory asks.
 type Config struct {
-	// Extract reads each session into facts. Its Provider is required. Its Label names the model in
-	// the usage a Memory reports, so set it to the model's name for chakra's Suite.Prices to price it.
+	// Ingest is IngestFacts or IngestTurns; "" is IngestFacts.
+	Ingest string
+	// Extract reads each session into facts, and is required under IngestFacts. Its Label names the
+	// model in the usage a Memory reports, so set it to the model's name for chakra's Suite.Prices to
+	// price it.
 	Extract translator.Role
 	// Ask writes a program for a question, for Memory.Ask and OneShotArm. Leave its Provider nil for a
 	// memory only an agent's tools read.
@@ -56,8 +70,12 @@ var _ longmemeval.SessionMemory = (*Memory)(nil)
 
 // New builds an empty Memory.
 func New(cfg Config) (*Memory, error) {
+	extracted := cfg.Ingest == "" || cfg.Ingest == IngestFacts
+	if !extracted && cfg.Ingest != IngestTurns {
+		return nil, fmt.Errorf("memory: Config.Ingest %q is neither %q nor %q", cfg.Ingest, IngestFacts, IngestTurns)
+	}
 	src := ns.NewTimedMemSource(ns.Span(0, 1))
-	v, err := vocabulary(src)
+	v, err := vocabulary(src, extracted)
 	if err != nil {
 		return nil, fmt.Errorf("memory: %w", err)
 	}
@@ -67,9 +85,14 @@ func New(cfg Config) (*Memory, error) {
 	}
 	m := &Memory{src: src, v: v, base: b, pack: Pack(), tries: cfg.MaxTries,
 		prompts: cfg.Prompts.withDefaults(), sessions: map[string]string{}}
+	if !extracted {
+		m.pack = turnsPack()
+	}
 	m.pack.Hint = m.hint
-	if m.extract, err = translator.New(v, m.pack, translator.Config{Model: cfg.Extract, Base: b}); err != nil {
-		return nil, fmt.Errorf("memory: extract: %w", err)
+	if extracted {
+		if m.extract, err = translator.New(v, m.pack, translator.Config{Model: cfg.Extract, Base: b}); err != nil {
+			return nil, fmt.Errorf("memory: extract: %w", err)
+		}
 	}
 	if cfg.Ask.Provider != nil {
 		if m.ask, err = translator.New(v, m.pack, translator.Config{Model: cfg.Ask, Base: b}); err != nil {
@@ -79,16 +102,20 @@ func New(cfg Config) (*Memory, error) {
 	return m, nil
 }
 
-// Ingest reads one session into facts and events and commits them, with the session's own row, as
-// the next version. It reports the extraction's tokens by model label, also when it fails. A session
+// Ingest commits a session as the next version: its own row, a turn row for each message, and under
+// IngestFacts the facts and events the Extract model reads from it. Under IngestTurns it calls no
+// model and reports no usage. It reports the extraction's tokens by model label, also when it fails. A session
 // whose extraction is refused on every try commits its row and an unextracted row, and keeps its text
 // for read_session, so one session can't fail a whole question. A session cut at the token cap (#563),
 // or a model's error, commits nothing, and the error says why.
 func (m *Memory) Ingest(ctx context.Context, s longmemeval.Session) (map[string]agent.Usage, error) {
 	text := sessionText(s)
+	var c ns.Changes
+	if m.extract == nil {
+		return nil, m.commit(c, s, text)
+	}
 	x, tr, err := m.extract.Extract(ctx, text, nl.ExtractOptions{Base: m.base, Pack: m.pack, MaxTries: m.tries})
 	spent := usageOf(tr)
-	var c ns.Changes
 	switch {
 	case errors.Is(err, nl.ErrNoFacts) && !errors.Is(err, nl.ErrTruncated):
 		c.Add(RelUnextracted, ns.Tuple{Vals: []ns.Value{ns.S(s.ID)}, Cites: []string{"session:" + s.ID}})
@@ -97,13 +124,20 @@ func (m *Memory) Ingest(ctx context.Context, s longmemeval.Session) (map[string]
 	default:
 		c = cited(x.Changes, s.ID, text)
 	}
+	return spent, m.commit(c, s, text)
+}
+
+// commit adds s's own row and its turns to c, commits it as the next version, and keeps s's text for
+// read_session.
+func (m *Memory) commit(c ns.Changes, s longmemeval.Session, text string) error {
 	c.Add(RelSession, ns.Tuple{Vals: []ns.Value{ns.S(s.ID), ns.S(s.Date)}, Cites: []string{"session:" + s.ID}})
+	addTurns(&c, s)
 	if err := m.src.Commit(c, m.at, m.at+1); err != nil {
-		return spent, fmt.Errorf("memory: session %s: %w", s.ID, err)
+		return fmt.Errorf("memory: session %s: %w", s.ID, err)
 	}
 	m.at++
 	m.sessions[s.ID] = text
-	return spent, nil
+	return nil
 }
 
 // Version is the latest version: how many sessions were ingested.
@@ -156,8 +190,8 @@ func (m *Memory) Ask(ctx context.Context, question string) (Answer, map[string]a
 }
 
 // run evaluates q over the latest version.
-func (m *Memory) run(ctx context.Context, q datalog.Query, text string) (Answer, error) {
-	tab, err := datalog.SemiNaive{}.EvalTable(ctx, q, m.base)
+func (m *Memory) run(ctx context.Context, q datalog.Query, text string, opts ...datalog.Option) (Answer, error) {
+	tab, err := datalog.SemiNaive{}.EvalTable(ctx, q, m.base, opts...)
 	if err != nil {
 		return Answer{}, err
 	}
@@ -177,7 +211,8 @@ func (m *Memory) run(ctx context.Context, q datalog.Query, text string) (Answer,
 }
 
 // Tools are what an agent answers with: query runs a program it writes over the latest version, and
-// read_session gives a session's text, for what the facts left out. Neither calls a model, so the
+// read_session gives a session's text, for what the facts left out. A query that answers no rows
+// says where it lost its last binding, with the Pack's Hint, as the translator's retries do (#611). Neither calls a model, so the
 // agent's own usage is the whole cost of answering.
 func (m *Memory) Tools() agent.ToolSource {
 	src := agent.NewFuncSource()
@@ -198,11 +233,12 @@ func (m *Memory) Tools() agent.ToolSource {
 		if err != nil {
 			return nl.Explain(in.Program, err), nil
 		}
-		a, err := m.run(ctx, q, in.Program)
+		var r datalog.Report
+		a, err := m.run(ctx, q, in.Program, datalog.Explain(&r))
 		if err != nil {
 			return nl.Explain(in.Program, err), nil
 		}
-		return a.String(), nil
+		return a.String() + m.whyEmpty(ctx, r.Empty), nil
 	}, agent.ReadOnly())
 	_ = agent.AddFunc(src, "read_session", m.prompts.ReadSession, func(_ context.Context, in sessionArg) (string, error) {
 		text, ok := m.sessions[in.ID]
@@ -212,6 +248,19 @@ func (m *Memory) Tools() agent.ToolSource {
 		return text, nil
 	}, agent.ReadOnly())
 	return src
+}
+
+// whyEmpty is where an empty answer lost its last binding, then the hint for it, one per line; "" when
+// why is nil.
+func (m *Memory) whyEmpty(ctx context.Context, why *datalog.EmptyReport) string {
+	if why == nil {
+		return ""
+	}
+	s := why.String() + "\n"
+	if h := m.hint(ctx, why); h != "" {
+		s += h + "\n"
+	}
+	return s
 }
 
 // sessionText is a session as the extraction model reads it: a header with its id and date, then
@@ -225,13 +274,21 @@ func sessionText(s longmemeval.Session) string {
 	return b.String()
 }
 
+// addTurns adds a turn row to c for each of s's messages, cited by the session and the message's place.
+func addTurns(c *ns.Changes, s longmemeval.Session) {
+	for i, t := range s.Turns {
+		c.Add(RelTurn, ns.Tuple{Vals: []ns.Value{ns.S(s.ID), ns.N(float64(i)), ns.S(t.Role), ns.S(t.Content)},
+			Cites: []string{fmt.Sprintf("session:%s turn %d", s.ID, i)}})
+	}
+}
+
 // cited is c with each "text:start-end" citation an extraction writes replaced by the session's id
 // and the words at those offsets, so a row read across sessions says which one said it. It drops any
-// session lines the model wrote, since Ingest writes the session's own row.
+// session, unextracted or turn lines the model wrote, since Ingest writes those itself.
 func cited(c ns.Changes, session, text string) ns.Changes {
 	var out ns.Changes
 	for _, rel := range c.Relations() {
-		if rel == RelSession || rel == RelUnextracted {
+		if rel == RelSession || rel == RelUnextracted || rel == RelTurn {
 			continue
 		}
 		for _, t := range c.Removed(rel) {
