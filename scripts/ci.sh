@@ -79,6 +79,7 @@ stdlib_only() (
 
 group_test() {
   step check-workflows scripts/local-ci check-workflows
+  step check-binaries scripts/local-ci check-binaries
   step gofmt gofmt_check
   step vet go vet ./...
   step test go test -race -count=1 ./...
