@@ -26,6 +26,6 @@ jobs:
       # a schedule is easy to miss, so the action files an issue on failure, or comments on the open
       # one whose title starts with "vulncheck:". Its defaults key the Go cache on every go.sum and
       # label the issue P1,bug.
-      - uses: panyam/ci-actions/vulncheck@6b8b2dc046fa0e14db0f03d717bb913a45369750 # v0.6.2
+      - uses: panyam/ci-actions/vulncheck@525eb86fcb397cf4a6e1642e5ce9657eb846a9bb # v0.6.3
         with:
           command: make vulncheck
