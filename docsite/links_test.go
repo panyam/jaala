@@ -15,9 +15,10 @@ var (
 
 // TestBuiltLinksResolve follows every internal link and asset in the built site, ./dist, and fails on
 // one that points at no file, or at an anchor the target page doesn't have. Hand-written navs and
-// cross-page links drift as pages move, and a broken one still builds. It needs `make build` first,
-// which `make test` and `make check` do.
+// cross-page links drift as pages move, and a broken one still builds. It builds the site first
+// when dist is missing (builtSite).
 func TestBuiltLinksResolve(t *testing.T) {
+	builtSite(t)
 	if _, err := os.Stat("dist/index.html"); err != nil {
 		t.Fatal("dist/ isn't built: run `make build` (or `make check`, which builds and tests)")
 	}
