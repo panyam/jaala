@@ -129,6 +129,7 @@ func TestEveryDemoCarriesItsSpec(t *testing.T) {
 // The built site carries the engine the editor loads, and links it with a content version, so a
 // browser never pairs a cached wasm_exec.js with a newer module.
 func TestBuiltSiteCarriesTheEngine(t *testing.T) {
+	builtSite(t)
 	page := read(t, "dist/index.html")
 	for _, attr := range []string{"data-jaala-wasm", "data-jaala-glue"} {
 		m := regexp.MustCompile(attr + `="([^"?]*)\?v=[0-9a-f]{12}"`).FindStringSubmatch(page)
