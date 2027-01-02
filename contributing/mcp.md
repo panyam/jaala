@@ -8,7 +8,7 @@
   errors carrying `nl.Explain`'s text), `schema` (the card, filtered by a module's or relation's
   path, and the pack's `Card` at `data`), `explain` (`Report.String`) and, with `Options.Translator`
   (an `mcp.Translator`, which nlmodels' `translator.Translator` is, so this module imports no model
-  client; the docsite's `mcp_test.go` holds the two to it, and mcp's own tests use a Session loop of
+  client; nlmodels' `llamaserver_example_test.go` holds the two to it, and mcp's own tests use a Session loop of
   their own, `sessions`), `ask` (the translator with the pack, `mode` local/frontier/both, panyam/declaire#300, and
   `language` datalog/cypher, #386: Cypher through `cypher.NewFrontEnd` with `Pack.CypherExamples`,
   `Pack.AskLanguage` the default, answered as the `cypher` tool answers). The

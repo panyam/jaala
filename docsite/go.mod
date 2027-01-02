@@ -35,12 +35,10 @@ require (
 )
 
 require (
-	github.com/panyam/chakra v0.10.0
 	github.com/panyam/jaala v0.1.121
 	github.com/panyam/jaala/frontends/cypher v0.1.121
 	github.com/panyam/jaala/frontends/mcp v0.1.121
 	github.com/panyam/jaala/frontends/nl v0.1.121
-	github.com/panyam/jaala/frontends/nlmodels v0.1.121
 	github.com/panyam/mcpkit v0.8.38
 	github.com/panyam/s3gen v0.1.18
 	gopkg.in/yaml.v3 v3.0.1
@@ -53,5 +51,3 @@ replace github.com/panyam/jaala/frontends/nl => ../frontends/nl
 replace github.com/panyam/jaala/frontends/cypher => ../frontends/cypher
 
 replace github.com/panyam/jaala/frontends/mcp => ../frontends/mcp
-
-replace github.com/panyam/jaala/frontends/nlmodels => ../frontends/nlmodels

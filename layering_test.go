@@ -2,6 +2,7 @@ package jaala_test
 
 import (
 	"go/build"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -49,5 +50,23 @@ func TestLayering(t *testing.T) {
 				t.Errorf("control: %s does not import %s, so this check is reading the wrong thing", dir, want)
 			}
 		}
+	}
+}
+
+// The docsite's examples run without an agent framework, so the translator can move to a repo of its
+// own (#620). The docsite is built only on a release, so the check is here, where every PR runs it.
+func TestTheDocsiteNeedsNoAgentFramework(t *testing.T) {
+	b, err := os.ReadFile("docsite/go.mod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := string(b)
+	for _, dep := range []string{"github.com/panyam/chakra", "github.com/panyam/jaala/frontends/nlmodels"} {
+		if strings.Contains(mod, dep) {
+			t.Errorf("docsite/go.mod has %s", dep)
+		}
+	}
+	if !strings.Contains(mod, "github.com/panyam/jaala/frontends/nl ") {
+		t.Error("control: docsite/go.mod has no frontends/nl, so this check is reading the wrong thing")
 	}
 }
