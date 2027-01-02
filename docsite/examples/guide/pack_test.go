@@ -6,7 +6,6 @@ import (
 
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nl"
-	"github.com/panyam/jaala/frontends/nlmodels/translator"
 )
 
 // DataCard writes what the data holds, for a pack's Card: each relation's
@@ -58,11 +57,7 @@ func Example_pack() {
 	fmt.Print(pack.Prefix())
 
 	model := scripted(`imports(?p, ?q) => ?p`, `imports(?p, "log") => ?p`)
-	t, err := translator.New(v, &pack, translator.Config{Model: translator.Role{Provider: model}, Base: b})
-	if err != nil {
-		panic(err)
-	}
-	p, tr, err := t.Ask(context.Background(), "which package imports log?")
+	p, tr, err := ask(context.Background(), v, model, "which package imports log?", nl.Options{Pack: &pack, Base: b})
 	if err != nil {
 		fmt.Println(err)
 		return

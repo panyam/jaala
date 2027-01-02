@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/panyam/chakra/chakratest"
-
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/nl"
-	"github.com/panyam/jaala/frontends/nlmodels/translator"
+	"github.com/panyam/jaala/ns"
 )
 
 // Card lists the vocabulary a line per member, for a model's prompt. The
@@ -111,28 +109,57 @@ func Example_explainAnError() {
 	// kind arity, about pkg
 }
 
-// scripted stands in for a model: chakra's StubProvider replying with the
-// drafts in turn. A host's provider asks a real one, a local model through
-// chakra's llama.cpp preset or a hosted one.
-func scripted(drafts ...string) *chakratest.StubProvider {
-	var turns []chakratest.StubTurn
-	for _, d := range drafts {
-		turns = append(turns, chakratest.StubTurn{Text: d})
-	}
-	return chakratest.NewStubProvider(turns...)
+// A scriptedModel stands in for a model: it replies with its drafts in turn
+// and keeps what it was told. A host calls a real one here, through whatever
+// client or agent framework it uses.
+type scriptedModel struct {
+	drafts, told []string
 }
 
-// told prints what the model was told after each refused draft: the last
-// message of every request after the first.
-func told(model *chakratest.StubProvider) {
-	for _, req := range model.Requests()[1:] {
-		fmt.Printf("told: %s\n\n", req.Messages[len(req.Messages)-1].Text)
+func scripted(drafts ...string) *scriptedModel { return &scriptedModel{drafts: drafts} }
+
+// reply answers a conversation. A real model is also sent the Session's
+// Prefix as its system prompt, and its Grammar when it can decode under one.
+func (m *scriptedModel) reply(turns []nl.Turn) string {
+	m.told = append(m.told, turns[len(turns)-1].Text)
+	d := m.drafts[0]
+	m.drafts = m.drafts[1:]
+	return d
+}
+
+// ask is the whole loop. The Session writes the prompt and judges each
+// reply: it accepts a program, says what to tell the model next, or stops.
+func ask(ctx context.Context, v *ns.Vocabulary, m *scriptedModel, question string, o nl.Options) (nl.Program, nl.Trace, error) {
+	var tr nl.Trace
+	s, err := nl.NewSession(ctx, question, v, nil, o)
+	if err != nil {
+		return nl.Program{}, tr, err
+	}
+	c := s.NewConversation(nil, true)
+	turns := []nl.Turn{{Role: nl.RoleUser, Text: c.Ask()}}
+	for {
+		draft := m.reply(turns)
+		verdict := c.Judge(ctx, nl.Try{Model: "scripted", Text: draft})
+		tr.Tries = append(tr.Tries, verdict.Tries...)
+		switch {
+		case verdict.Program != nil:
+			return *verdict.Program, tr, nil
+		case verdict.Stop != nil:
+			return nl.Program{}, tr, verdict.Stop
+		}
+		turns = append(turns, nl.Turn{Role: nl.RoleModel, Text: draft}, nl.Turn{Role: nl.RoleUser, Text: verdict.Continue})
 	}
 }
 
-// The translator asks a model for a program, checks it, and hands each
-// error back until one checks. With a Base it runs the program too, so an
-// empty answer can go to a fallback model.
+// printTold prints what the model was told after each refused draft.
+func printTold(m *scriptedModel) {
+	for _, text := range m.told[1:] {
+		fmt.Printf("told: %s\n\n", text)
+	}
+}
+
+// The loop asks a model for a program, checks it, and hands each error back
+// until one checks. With a Base it runs the program too.
 func Example_translate() {
 	v, err := vocabulary(source())
 	if err != nil {
@@ -143,19 +170,12 @@ func Example_translate() {
 		"```\ndeps.depends_on(\"app\", ?d) => ?d\n```",
 	)
 	b := datalog.MustBase(v, source())
-	t, err := translator.New(v, nil, translator.Config{
-		Model: translator.Role{Provider: model, Label: "scripted"},
-		Base:  b,
-	})
-	if err != nil {
-		panic(err)
-	}
-	p, tr, err := t.Ask(context.Background(), "what does app depend on?")
+	p, tr, err := ask(context.Background(), v, model, "what does app depend on?", nl.Options{Base: b})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	told(model)
+	printTold(model)
 	for _, t := range tr.Tries {
 		fmt.Printf("try by %s: %q\n", t.Model, t.Kind)
 	}
@@ -205,16 +225,14 @@ func Example_eval() {
 		`pkg("util") => ?l`, `pkg("util", ?l) => ?l`,
 		`imports(?p, log) => ?p`, `imports(?p, "log") => ?p`,
 	)
-	t, err := translator.New(v, nil, translator.Config{Model: translator.Role{Provider: model}})
-	if err != nil {
-		panic(err)
-	}
 	cases := []nl.Case{
 		{Name: "direct", Question: "what does app import?", Want: [][]string{{"api"}}},
 		{Name: "license", Question: "what license does util have?", Want: [][]string{{"Apache-2.0"}}},
 		{Name: "importers", Question: "which packages import log?", Want: [][]string{{"api"}}},
 	}
-	rep := nl.Eval(context.Background(), cases, b, t.Ask)
+	rep := nl.Eval(context.Background(), cases, b, func(ctx context.Context, question string) (nl.Program, nl.Trace, error) {
+		return ask(ctx, v, model, question, nl.Options{})
+	})
 	fmt.Print(rep)
 	// Output:
 	// case       pass  tries  refused

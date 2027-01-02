@@ -43,7 +43,9 @@ A `Query` carries no positions: a host can build one in Go, and two parses of on
 
 ## The loop
 
-The translator puts the card and the errors together ([#325](https://github.com/panyam/jaala/issues/325)). `translator.New(v, pack, cfg)`, in the `frontends/nlmodels` module, takes the vocabulary, a pack and the models to ask, and `Ask(ctx, question)` asks the model for a program. It parses and checks the draft, and when it doesn't check, sends it back with `Explain`'s text and asks again, up to `Options.MaxTries` times (3 by default). The third example above is a scripted model, chakra's `StubProvider`, getting a name wrong once: the second request carries the first draft and its error, and the second draft checks. A reply wrapped in a Markdown code fence is read from inside the fence.
+A model gets a name wrong, jaala says which name it likely meant, and the model writes the program again. `nl.Session` holds jaala's half of that and calls no model, so it fits in any agent's loop ([#496](https://github.com/panyam/jaala/issues/496)). `ask`, in the examples above, is such a loop in full. `NewSession` writes the prompt from the card, the pack and the question. `Conversation.Judge` takes each reply and returns a `Verdict`: the accepted `Program`, a `Continue` to send as the next message, or a `Stop`. A refused draft's `Continue` has `Explain`'s text, and a conversation stops after `Options.MaxTries` drafts (3 by default). In the third example a scripted model gets a name wrong once. Its second request has the first draft and its error, and its second draft checks. `Judge` reads a reply wrapped in a Markdown code fence from inside the fence.
+
+The translator is a fuller loop over the same `Session`, with a fallback model, votes and budgets ([#325](https://github.com/panyam/jaala/issues/325)). `translator.New(v, pack, cfg)`, in the `frontends/nlmodels` module, takes the vocabulary, a pack and the models to ask, and `Ask(ctx, question)` asks them for a program. The rest of this page describes it.
 
 Each answer is held to `GrammarFor(v)`, or the host's own with `Options.Grammar` (none with `Options.NoGrammar`), when the model's provider takes a grammar. A provider that can't send one gets none. Every draft is checked anyway, so the grammar only saves tries.
 
@@ -117,10 +119,10 @@ jaala runs no model. `github.com/panyam/jaala/frontends/nlmodels`, a module of i
 
 A model that reasons before it replies, such as gpt-5.5 through chakra's Responses provider or Claude with thinking, wants `Role.Reasoning` ([#549](https://github.com/panyam/jaala/issues/549)). Its hidden reasoning counts against the reply's token cap. At jaala's default of 512, gpt-5.5 at medium effort used the whole cap on two of eight questions and replied with a fragment. chakra passes a cut-off reply on as the answer, so each one came back as a parse error. A `Reasoning` role's cap is `ReasoningMaxTokens` (16384). It sends no grammar, and it adds no prompt line, unlike `Thinking`, whose model reasons in the open. On the guide's eight questions, gpt-5.5 then answered seven on the first try in eight calls, where the 512 cap took ten. Whatever the role, a try or step whose call wrote as many tokens as its cap allowed is marked `Truncated`, and `Report.Truncated` counts them. A run with truncated calls says the cap is too low, which is a different problem from the model being wrong. `TestEvalOnOpenAI` in `frontends/nlmodels/translator` runs that comparison when `JAALA_OPENAI_LIVE` is set, and it costs a few cents.
 
-The translator asks the provider what it can send (`agent.CapabilitiesOf`), and sends the grammar, a vote's seed and a temperature only to one that takes them. The tokens a try reports are the server's own counts, with llama.cpp's cached prompt tokens. Here a stand-in for `llama-server` answers one program and prints what it was sent:
+The translator asks the provider what it can send (`agent.CapabilitiesOf`), and sends the grammar, a vote's seed and a temperature only to one that takes them. The tokens a try reports are the server's own counts, with llama.cpp's cached prompt tokens. [`Example_llamaServer`](https://github.com/panyam/jaala/blob/main/frontends/nlmodels/translator/llamaserver_example_test.go) asks a stand-in for `llama-server`, which prints what it was sent:
 
-```go
-{{ includeFileText "examples/guide/localmodel_test.go" }}
+```text
+POST /v1/chat/completions: messages system+user, grammar sent true, cache_prompt true, max_tokens 512
 ```
 
 The tuning that goes with a model comes with it ([#490](https://github.com/panyam/jaala/issues/490)). `translator.New(v, pack, cfg)` takes the vocabulary, the pack and a `Config` naming the providers:
