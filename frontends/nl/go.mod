@@ -4,6 +4,6 @@ go 1.27.4
 
 toolchain go1.27.5
 
-require github.com/panyam/jaala v0.1.121
+require github.com/panyam/jaala v0.1.122
 
 replace github.com/panyam/jaala => ../../

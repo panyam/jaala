@@ -6,9 +6,9 @@ toolchain go1.27.5
 
 require (
 	github.com/panyam/chakra v0.11.1
-	github.com/panyam/jaala v0.1.121
-	github.com/panyam/jaala/frontends/cypher v0.1.121
-	github.com/panyam/jaala/frontends/nl v0.1.121
+	github.com/panyam/jaala v0.1.122
+	github.com/panyam/jaala/frontends/cypher v0.1.122
+	github.com/panyam/jaala/frontends/nl v0.1.122
 )
 
 require (
