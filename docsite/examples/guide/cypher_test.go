@@ -9,7 +9,6 @@ import (
 	"github.com/panyam/jaala/datalog"
 	"github.com/panyam/jaala/frontends/cypher"
 	"github.com/panyam/jaala/frontends/nl"
-	"github.com/panyam/jaala/frontends/nlmodels/translator"
 	"github.com/panyam/jaala/ns"
 )
 
@@ -297,7 +296,7 @@ func Example_cypherDerived() {
 	// "f:main" | "main"
 }
 
-// With the Cypher front end, the translator asks a model for Cypher: the
+// With the Cypher front end, the loop asks a model for Cypher: the
 // prompt is the graph and Cypher's instructions, each draft is compiled
 // before it is checked, and a refusal goes back in Cypher's terms.
 func Example_cypherTranslate() {
@@ -309,20 +308,15 @@ func Example_cypherTranslate() {
 		`MATCH (:Pakage {name: 'app'})-[:IMPORTS*]->(d) RETURN d.name`,
 		`MATCH (:Package {name: 'app'})-[:IMPORTS*]->(d) RETURN d.name`,
 	)
-	t, err := translator.New(v, nil, translator.Config{
-		Model:   translator.Role{Provider: model},
-		Base:    datalog.MustBase(v, source()),
-		Options: func(o *nl.Options) { o.FrontEnd = cypher.NewFrontEnd(depsGraph) },
+	p, tr, err := ask(context.Background(), v, model, "what does app depend on?", nl.Options{
+		Base:     datalog.MustBase(v, source()),
+		FrontEnd: cypher.NewFrontEnd(depsGraph),
 	})
-	if err != nil {
-		panic(err)
-	}
-	p, tr, err := t.Ask(context.Background(), "what does app depend on?")
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	told(model)
+	printTold(model)
 	for _, t := range tr.Tries {
 		fmt.Printf("try in %s: %q\n", t.Language, t.Kind)
 	}

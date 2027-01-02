@@ -1,4 +1,4 @@
-package guide_test
+package translator_test
 
 import (
 	"context"
@@ -10,8 +10,15 @@ import (
 
 	"github.com/panyam/chakra/provider"
 	"github.com/panyam/jaala/datalog"
+	"github.com/panyam/jaala/frontends/mcp"
 	"github.com/panyam/jaala/frontends/nlmodels/translator"
+	"github.com/panyam/jaala/internal/guide"
+	"github.com/panyam/jaala/ns"
 )
+
+// frontends/mcp's ask tool takes an mcp.Translator, and a Translator is one. Neither module imports
+// the other outside this file, so nothing else would say when they stop fitting.
+var _ mcp.Translator = (*translator.Translator)(nil)
 
 // llamaServer stands in for llama.cpp's llama-server: it answers every chat
 // with one program, and says what the client sent it.
@@ -54,8 +61,12 @@ func llamaServer(program string) *httptest.Server {
 func Example_llamaServer() {
 	srv := llamaServer(`imports("app", ?d) => ?d`)
 	defer srv.Close()
-	v, err := vocabulary(source())
+	src := guide.Source()
+	v, err := ns.NewVocabulary(src)
 	if err != nil {
+		panic(err)
+	}
+	if err := v.AddLanguage(datalog.Language); err != nil {
 		panic(err)
 	}
 	prov, err := provider.NewLlamaCpp(provider.LlamaCppConfig{BaseURL: srv.URL + "/v1"})
@@ -64,7 +75,7 @@ func Example_llamaServer() {
 	}
 	t, err := translator.New(v, nil, translator.Config{
 		Model: translator.Role{Provider: prov, Label: "llama.cpp"},
-		Base:  datalog.MustBase(v, source()),
+		Base:  datalog.MustBase(v, src),
 	})
 	if err != nil {
 		panic(err)

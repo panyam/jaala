@@ -20,7 +20,7 @@ All three use only the Go standard library, and CI checks it on every change wit
 
 What turns other text into a program sits above the three packages, under `frontends/`, and nothing in them imports it. Each front end is a Go module of its own, so its dependencies reach only its importers: `frontends/nl` (the plain-language front end) and `frontends/cypher` import `ns` and `datalog` and nothing beyond the standard library, `frontends/nlmodels` imports `nl` for the models it implements, and `frontends/mcp` takes on mcpkit for its server. `TestLayering` checks what `nl`, `cypher` and `nlmodels` import as it does the packages below, and a front end is tagged beside jaala at each release (`frontends/nl/v0.1.N` with `v0.1.N`). A store a host could use as is sits under `stores/` the same way: `stores/bolt` takes on the Neo4j driver, and nothing in jaala imports it.
 
-This documentation site is its own Go module under `docsite/`, so the site generator and its dependencies never reach jaala's. It replaces jaala and every front end with the checkout, so its examples run on the code beside them.
+This documentation site is its own Go module under `docsite/`, so the site generator and its dependencies never reach jaala's. It replaces jaala and the front ends it uses with the checkout, so its examples run on the code beside them. It uses `nl`, `cypher` and `mcp`, and a test keeps `nlmodels` and chakra out of it, so the examples need no agent framework.
 
 ## What stays with a host
 

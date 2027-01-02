@@ -8,6 +8,7 @@ require (
 	github.com/panyam/chakra v0.11.1
 	github.com/panyam/jaala v0.1.122
 	github.com/panyam/jaala/frontends/cypher v0.1.122
+	github.com/panyam/jaala/frontends/mcp v0.1.122
 	github.com/panyam/jaala/frontends/nl v0.1.122
 )
 
@@ -34,3 +35,5 @@ replace github.com/panyam/jaala => ../../
 replace github.com/panyam/jaala/frontends/nl => ../../frontends/nl
 
 replace github.com/panyam/jaala/frontends/cypher => ../../frontends/cypher
+
+replace github.com/panyam/jaala/frontends/mcp => ../../frontends/mcp
